@@ -1,0 +1,7 @@
+[install]
+saveTextLockfile = true
+# 24h supply-chain guard: skip package versions published less than a day ago.
+minimumReleaseAge = 86400
+# Each entry bypasses the 24h guard for one package — confirm with the user
+# before adding any.
+minimumReleaseAgeExcludes = ["@app.dev/vite-tanstack-config", "@app.dev/mcp-js", "@app.dev/vite-plugin-dev-server-bridge", "@app.dev/vite-plugin-hmr-gate", "@app.dev/email-js", "@app.dev/webhooks-js"]
