@@ -219,10 +219,12 @@ type WorkerRow = {
   hourly_rate: number | null;
   experience_years: number | null;
   rating: number | null;
-  total_reviews: number | null;
+  reviews_count: number | null;
   is_verified: boolean | null;
-  profiles: { full_name: string | null; avatar_url: string | null; location: string | null } | null;
-  skills: { name: string } | null;
+  skill: string | null;
+  full_name: string;
+  avatar_url: string | null;
+  location: string | null;
 };
 
 function WorkerCard({ worker }: { worker: WorkerRow }) {
@@ -231,31 +233,32 @@ function WorkerCard({ worker }: { worker: WorkerRow }) {
       <CardContent className="p-5">
         <div className="flex items-center gap-3">
           <div className="bg-primary-soft text-primary flex size-11 items-center justify-center overflow-hidden rounded-full text-sm font-semibold">
-            {worker.profiles?.avatar_url ? (
-              <img src={worker.profiles.avatar_url} alt="" className="size-full object-cover" />
+            {worker.avatar_url ? (
+              <img src={worker.avatar_url} alt="" className="size-full object-cover" />
             ) : (
-              (worker.profiles?.full_name ?? "P").slice(0, 2).toUpperCase()
+              worker.full_name.slice(0, 2).toUpperCase()
             )}
           </div>
           <div className="min-w-0">
-            <p className="truncate font-semibold">{worker.profiles?.full_name ?? "Professional"}</p>
+            <p className="truncate font-semibold">{worker.full_name}</p>
             <p className="text-muted-foreground truncate text-xs">
-              {worker.skills?.name ?? "Service pro"}
+              {worker.skill ?? "Service pro"}
             </p>
           </div>
         </div>
         <div className="text-muted-foreground mt-4 grid grid-cols-2 gap-y-2 text-sm">
           <span className="flex items-center gap-1.5">
             <Star className="fill-warning text-warning size-3.5" />
-            {Number(worker.rating ?? 0).toFixed(1)} ({worker.total_reviews ?? 0})
+            {Number(worker.rating ?? 0).toFixed(1)} ({worker.reviews_count ?? 0})
           </span>
           <span>₹{worker.hourly_rate ?? "—"}/hr</span>
           <span className="flex items-center gap-1.5">
             <MapPin className="size-3.5" />
-            {worker.profiles?.location ?? "Nearby"}
+            {worker.location ?? "Nearby"}
           </span>
           <span>{worker.experience_years ?? 0} yrs exp</span>
         </div>
+
         <Button className="mt-4 w-full" size="sm" asChild>
           <Link to="/search">View profile</Link>
         </Button>
