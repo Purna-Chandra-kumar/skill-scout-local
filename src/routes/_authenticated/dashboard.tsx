@@ -45,13 +45,32 @@ function useNearbyWorkers() {
       const { data, error } = await supabase
         .from("worker_profiles")
         .select(
-          "id, user_id, bio, hourly_rate, experience_years, rating, total_reviews, is_available, is_verified, profiles(full_name, avatar_url, location), skills(name)",
+          "id, user_id, headline, hourly_rate, experience_years, rating, reviews_count, service_area, is_verified, worker_skills(skills(name))",
         )
         .eq("is_available", true)
         .order("rating", { ascending: false })
         .limit(6);
       if (error) throw error;
-      return data;
+
+      const ids = data.map((w) => w.user_id);
+      const { data: profiles } = await supabase
+        .from("profiles")
+        .select("id, full_name, avatar_url, location")
+        .in("id", ids.length ? ids : ["00000000-0000-0000-0000-000000000000"]);
+
+      const byId = new Map((profiles ?? []).map((p) => [p.id, p]));
+      return data.map<WorkerRow>((w) => ({
+        id: w.id,
+        hourly_rate: w.hourly_rate,
+        experience_years: w.experience_years,
+        rating: w.rating,
+        reviews_count: w.reviews_count,
+        is_verified: w.is_verified,
+        skill: w.worker_skills?.[0]?.skills?.name ?? w.headline,
+        full_name: byId.get(w.user_id)?.full_name ?? "Professional",
+        avatar_url: byId.get(w.user_id)?.avatar_url ?? null,
+        location: byId.get(w.user_id)?.location ?? w.service_area ?? null,
+      }));
     },
   });
 }
@@ -63,7 +82,7 @@ function useMyBookings(userId?: string) {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("bookings")
-        .select("id, status, scheduled_at, description, total_amount")
+        .select("id, status, scheduled_at, notes, price")
         .eq("customer_id", userId!)
         .order("created_at", { ascending: false })
         .limit(5);
@@ -81,10 +100,11 @@ function Dashboard() {
 
   const firstName = (profileData?.profile?.full_name || user?.email || "there").split(" ")[0];
   const active = (bookings.data ?? []).filter((b) =>
-    ["pending", "accepted", "in_progress"].includes(b.status as string),
+    ["pending", "accepted", "in_progress"].includes(b.status),
   );
   const completed = (bookings.data ?? []).filter((b) => b.status === "completed");
-  const spent = completed.reduce((sum, b) => sum + Number(b.total_amount ?? 0), 0);
+  const spent = completed.reduce((sum, b) => sum + Number(b.price ?? 0), 0);
+
 
   return (
     <div className="space-y-8">
