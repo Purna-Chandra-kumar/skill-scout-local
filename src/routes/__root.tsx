@@ -8,6 +8,8 @@ import {
   Scripts,
 } from "@tanstack/react-router";
 import { useEffect, type ReactNode } from "react";
+import { Toaster } from "@/components/ui/sonner";
+
 
 import appCss from "../styles.css?url";
 import { reportappError } from "../lib/app-error-reporting";
@@ -77,15 +79,22 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "app App" },
-      { name: "description", content: "app Generated Project" },
-      { name: "author", content: "app" },
-      { property: "og:title", content: "app App" },
-      { property: "og:description", content: "app Generated Project" },
+      { title: "SkillLink AI — AI-powered hyperlocal service marketplace" },
+      {
+        name: "description",
+        content:
+          "Find verified electricians, plumbers, carpenters and more near you with AI matching on distance, price, rating and availability.",
+      },
+      { name: "author", content: "SkillLink AI" },
+      { property: "og:title", content: "SkillLink AI — AI-powered hyperlocal service marketplace" },
+      {
+        property: "og:description",
+        content: "Describe what you need. Get matched with trusted local professionals instantly.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
-      { name: "twitter:site", content: "@app" },
     ],
+
     links: [
       {
         rel: "stylesheet",
@@ -121,6 +130,8 @@ function RootComponent() {
     <QueryClientProvider client={queryClient}>
       {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
       <Outlet />
+      <Toaster position="top-center" richColors />
     </QueryClientProvider>
+
   );
 }
