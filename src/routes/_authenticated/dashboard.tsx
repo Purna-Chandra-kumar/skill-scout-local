@@ -169,7 +169,7 @@ function Dashboard() {
               {bookings.data.map((b) => (
                 <div key={b.id} className="flex items-center justify-between gap-4 p-4">
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-medium">{b.description ?? "Service booking"}</p>
+                    <p className="truncate text-sm font-medium">{b.notes ?? "Service booking"}</p>
                     <p className="text-muted-foreground mt-0.5 flex items-center gap-1.5 text-xs">
                       <Clock className="size-3.5" />
                       {b.scheduled_at
