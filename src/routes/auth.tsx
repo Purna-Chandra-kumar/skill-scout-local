@@ -70,8 +70,8 @@ const registerSchema = z
 function AuthPage() {
   const search = Route.useSearch();
   const navigate = useNavigate();
-  const [mode, setMode] = useState<Mode>(search.mode);
-  const [tab, setTab] = useState<Tab>(search.tab);
+  const [mode, setMode] = useState<Mode>(search.mode ?? "login");
+  const [tab, setTab] = useState<Tab>(search.tab ?? "customer");
 
   useEffect(() => {
     supabase.auth.getUser().then(({ data }) => {
