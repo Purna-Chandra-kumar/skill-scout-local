@@ -22,10 +22,11 @@ type Tab = "customer" | "worker";
 type Mode = "login" | "register";
 
 export const Route = createFileRoute("/auth")({
-  validateSearch: (search: Record<string, unknown>) => ({
-    mode: search.mode === "register" ? ("register" as const) : ("login" as const),
-    tab: search.tab === "worker" ? ("worker" as const) : ("customer" as const),
+  validateSearch: z.object({
+    mode: z.enum(["login", "register"]).optional().catch("login"),
+    tab: z.enum(["customer", "worker"]).optional().catch("customer"),
   }),
+
   head: () => ({
     meta: [
       { title: "Sign in or create your SkillLink AI account" },
