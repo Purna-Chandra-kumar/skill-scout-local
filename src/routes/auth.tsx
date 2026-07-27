@@ -239,7 +239,7 @@ function LoginForm({ role }: { role: Tab }) {
     <form
       className="space-y-4"
       onSubmit={handleSubmit(async (values) => {
-        const { error } = await supabase.auth.signInWithPassword({
+        const { data, error } = await supabase.auth.signInWithPassword({
           email: values.email,
           password: values.password,
         });
@@ -247,9 +247,15 @@ function LoginForm({ role }: { role: Tab }) {
           toast.error(error.message);
           return;
         }
+        if (data.user && !data.user.email_confirmed_at) {
+          await supabase.auth.signOut();
+          toast.error("Please verify your email first. Check your inbox for the link.");
+          return;
+        }
         toast.success(`Signed in as ${role === "worker" ? "professional" : "customer"}`);
         navigate({ to: "/dashboard", replace: true });
       })}
+
     >
       <div className="space-y-1.5">
         <Label htmlFor="login-email">Email</Label>
