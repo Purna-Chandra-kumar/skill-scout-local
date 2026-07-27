@@ -49,6 +49,8 @@
   --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
   --shadow-soft: var(--shadow-soft);
   --shadow-card: var(--shadow-card);
+  --shadow-glow: var(--shadow-glow);
+
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
