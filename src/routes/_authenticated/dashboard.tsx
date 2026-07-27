@@ -1,276 +1,538 @@
-import { useQuery } from "@tanstack/react-query";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { createFileRoute } from "@tanstack/react-router";
+import { motion } from "framer-motion";
 import {
-  ArrowRight,
-  CalendarCheck,
+  BadgeCheck,
+  Briefcase,
   Clock,
+  Loader2,
   MapPin,
-  Sparkles,
+  MessageSquare,
+  Phone,
+  Search,
   Star,
-  Wallet,
-  Wrench,
 } from "lucide-react";
+import { useMemo, useState } from "react";
+import { toast } from "sonner";
 
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
-import { useProfile, useUser } from "@/hooks/use-auth";
+import { FloatingInput } from "@/components/ui/floating-input";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
+import { cn } from "@/lib/utils";
+import { filterWorkers, useWorkers, type PublicWorker } from "@/lib/workers";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
   head: () => ({
     meta: [
-      { title: "Your dashboard — SkillLink AI" },
+      { title: "Dashboard — SkillLink AI" },
       {
         name: "description",
         content:
-          "See AI-recommended professionals near you, track active bookings and manage your SkillLink AI activity in one place.",
+          "Browse verified local professionals or manage your worker profile, skills and availability on SkillLink AI.",
       },
-      { property: "og:title", content: "SkillLink AI Dashboard" },
-      {
-        property: "og:description",
-        content: "AI recommendations, nearby pros and live booking status at a glance.",
-      },
+      { property: "og:title", content: "Dashboard — SkillLink AI" },
+      { property: "og:description", content: "Your SkillLink AI dashboard." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
-  component: Dashboard,
+  component: DashboardPage,
 });
 
-function useNearbyWorkers() {
+function useSession() {
   return useQuery({
-    queryKey: ["nearby-workers"],
+    queryKey: ["session-user"],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("worker_profiles")
-        .select(
-          "id, user_id, headline, hourly_rate, experience_years, rating, reviews_count, service_area, is_verified, worker_skills(skills(name))",
-        )
-        .eq("is_available", true)
-        .order("rating", { ascending: false })
-        .limit(6);
-      if (error) throw error;
-
-      const ids = data.map((w) => w.user_id);
-      const { data: profiles } = await supabase
-        .from("profiles")
-        .select("id, full_name, avatar_url, location")
-        .in("id", ids.length ? ids : ["00000000-0000-0000-0000-000000000000"]);
-
-      const byId = new Map((profiles ?? []).map((p) => [p.id, p]));
-      return data.map<WorkerRow>((w) => ({
-        id: w.id,
-        hourly_rate: w.hourly_rate,
-        experience_years: w.experience_years,
-        rating: w.rating,
-        reviews_count: w.reviews_count,
-        is_verified: w.is_verified,
-        skill: w.worker_skills?.[0]?.skills?.name ?? w.headline,
-        full_name: byId.get(w.user_id)?.full_name ?? "Professional",
-        avatar_url: byId.get(w.user_id)?.avatar_url ?? null,
-        location: byId.get(w.user_id)?.location ?? w.service_area ?? null,
-      }));
+      const { data } = await supabase.auth.getUser();
+      const user = data.user;
+      if (!user) return null;
+      const [{ data: role }, { data: profile }] = await Promise.all([
+        supabase.from("user_roles").select("role").eq("user_id", user.id).maybeSingle(),
+        supabase.from("profiles").select("*").eq("id", user.id).maybeSingle(),
+      ]);
+      return {
+        user,
+        role: (role?.role ?? "customer") as "customer" | "worker",
+        profile,
+      };
     },
   });
 }
 
-function useMyBookings(userId?: string) {
-  return useQuery({
-    queryKey: ["my-bookings", userId],
-    enabled: Boolean(userId),
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("bookings")
-        .select("id, status, scheduled_at, notes, price")
-        .eq("customer_id", userId!)
-        .order("created_at", { ascending: false })
-        .limit(5);
-      if (error) throw error;
-      return data;
-    },
-  });
-}
+function DashboardPage() {
+  const { data: session, isLoading } = useSession();
 
-function Dashboard() {
-  const { user } = useUser();
-  const { data: profileData } = useProfile(user?.id);
-  const workers = useNearbyWorkers();
-  const bookings = useMyBookings(user?.id);
+  if (isLoading || !session) {
+    return (
+      <div className="flex min-h-[60vh] items-center justify-center">
+        <Loader2 className="text-muted-foreground size-5 animate-spin" />
+      </div>
+    );
+  }
 
-  const firstName = (profileData?.profile?.full_name || user?.email || "there").split(" ")[0];
-  const active = (bookings.data ?? []).filter((b) =>
-    ["pending", "accepted", "in_progress"].includes(b.status),
+  return session.role === "worker" ? (
+    <WorkerDashboard userId={session.user.id} profile={session.profile} />
+  ) : (
+    <CustomerDashboard name={session.profile?.full_name ?? ""} />
   );
-  const completed = (bookings.data ?? []).filter((b) => b.status === "completed");
-  const spent = completed.reduce((sum, b) => sum + Number(b.price ?? 0), 0);
+}
 
+/* ------------------------- customer ------------------------- */
+
+function CustomerDashboard({ name }: { name: string }) {
+  const { data: workers = [], isLoading } = useWorkers();
+  const [q, setQ] = useState("");
+  const [loc, setLoc] = useState("");
+  const [availableOnly, setAvailableOnly] = useState(false);
+
+  const results = useMemo(() => {
+    const base = filterWorkers(workers, q, loc);
+    return availableOnly ? base.filter((w) => w.is_available) : base;
+  }, [workers, q, loc, availableOnly]);
 
   return (
-    <div className="space-y-8">
-      <section
-        className="text-primary-foreground relative overflow-hidden rounded-3xl p-6 sm:p-8"
-        style={{ backgroundImage: "var(--gradient-brand)" }}
-      >
-        <span className="inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold">
-          <Sparkles className="size-3.5" /> AI recommendations ready
-        </span>
-        <h1 className="mt-4 text-2xl font-bold tracking-tight sm:text-3xl">
-          Welcome back, {firstName}
-        </h1>
-        <p className="mt-2 max-w-lg text-sm opacity-90">
-          Tell SkillLink AI what you need in plain language — we'll rank the best verified pros
-          nearby by distance, price, rating and availability.
-        </p>
-        <Button variant="secondary" className="mt-6" asChild>
-          <Link to="/search">
-            Find a professional <ArrowRight className="size-4" />
-          </Link>
-        </Button>
-      </section>
+    <div className="mx-auto w-full max-w-6xl px-1 py-2">
+      <h1 className="text-foreground text-2xl font-bold tracking-tight sm:text-3xl">
+        {name ? `Hi ${name.split(" ")[0]},` : "Hi,"} find a professional
+      </h1>
+      <p className="text-muted-foreground mt-1.5 text-sm">
+        Search verified workers by skill, profession or location.
+      </p>
 
-      <section className="grid gap-4 sm:grid-cols-3">
-        <StatCard label="Active bookings" value={String(active.length)} icon={CalendarCheck} />
-        <StatCard label="Completed jobs" value={String(completed.length)} icon={Wrench} />
-        <StatCard label="Total spent" value={`₹${spent.toLocaleString("en-IN")}`} icon={Wallet} />
-      </section>
-
-      <section>
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-lg font-semibold tracking-tight">Recommended near you</h2>
-          <Button variant="ghost" size="sm" asChild>
-            <Link to="/search">View all</Link>
-          </Button>
+      <div className="bg-card shadow-soft mt-6 flex flex-col gap-2 rounded-3xl border p-2 sm:flex-row sm:items-center sm:rounded-full">
+        <div className="flex flex-1 items-center gap-3 px-4 py-3">
+          <Search className="text-muted-foreground size-4.5 shrink-0" />
+          <input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            aria-label="Search professionals"
+            placeholder="Electrician, plumber, name or skill"
+            className="text-foreground placeholder:text-muted-foreground w-full bg-transparent text-sm outline-none"
+          />
         </div>
-        {workers.isLoading ? (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {[0, 1, 2].map((i) => (
-              <Skeleton key={i} className="h-44 rounded-2xl" />
-            ))}
-          </div>
-        ) : workers.data?.length ? (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {workers.data.map((w) => (
-              <WorkerCard key={w.id} worker={w} />
-            ))}
-          </div>
-        ) : (
-          <EmptyState text="No available professionals yet. Check back shortly." />
-        )}
-      </section>
+        <span className="bg-border hidden h-8 w-px sm:block" />
+        <div className="flex flex-1 items-center gap-3 px-4 py-3 sm:max-w-56">
+          <MapPin className="text-muted-foreground size-4.5 shrink-0" />
+          <input
+            value={loc}
+            onChange={(e) => setLoc(e.target.value)}
+            aria-label="Location"
+            placeholder="Location"
+            className="text-foreground placeholder:text-muted-foreground w-full bg-transparent text-sm outline-none"
+          />
+        </div>
+      </div>
 
-      <section>
-        <h2 className="mb-4 text-lg font-semibold tracking-tight">Recent bookings</h2>
-        {bookings.isLoading ? (
-          <Skeleton className="h-32 rounded-2xl" />
-        ) : bookings.data?.length ? (
-          <Card>
-            <CardContent className="divide-y p-0">
-              {bookings.data.map((b) => (
-                <div key={b.id} className="flex items-center justify-between gap-4 p-4">
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium">{b.notes ?? "Service booking"}</p>
-                    <p className="text-muted-foreground mt-0.5 flex items-center gap-1.5 text-xs">
-                      <Clock className="size-3.5" />
-                      {b.scheduled_at
-                        ? new Date(b.scheduled_at).toLocaleString()
-                        : "Awaiting schedule"}
-                    </p>
-                  </div>
-                  <span className="bg-muted rounded-full px-2.5 py-1 text-xs font-semibold capitalize">
-                    {String(b.status).replace("_", " ")}
-                  </span>
-                </div>
-              ))}
-            </CardContent>
-          </Card>
-        ) : (
-          <EmptyState text="You haven't booked a service yet." />
-        )}
-      </section>
+      <div className="mt-4 flex items-center gap-3">
+        <Switch id="avail" checked={availableOnly} onCheckedChange={setAvailableOnly} />
+        <Label htmlFor="avail" className="text-muted-foreground text-sm">
+          Available now only
+        </Label>
+        <span className="text-muted-foreground ml-auto text-sm">
+          {isLoading ? "Loading…" : `${results.length} professional${results.length === 1 ? "" : "s"}`}
+        </span>
+      </div>
+
+      {isLoading ? (
+        <div className="flex justify-center py-20">
+          <Loader2 className="text-muted-foreground size-5 animate-spin" />
+        </div>
+      ) : results.length === 0 ? (
+        <div className="text-muted-foreground bg-card mt-8 rounded-3xl border p-12 text-center text-sm">
+          No professionals match your search yet.
+        </div>
+      ) : (
+        <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {results.map((w, i) => (
+            <WorkerCard key={w.id} worker={w} index={i} />
+          ))}
+        </div>
+      )}
     </div>
   );
 }
 
-function StatCard({
-  label,
-  value,
-  icon: Icon,
-}: {
-  label: string;
-  value: string;
-  icon: typeof Wallet;
-}) {
+function WorkerCard({ worker, index }: { worker: PublicWorker; index: number }) {
+  const initials = worker.full_name
+    .split(" ")
+    .map((p) => p[0])
+    .slice(0, 2)
+    .join("")
+    .toUpperCase();
+
   return (
-    <Card>
-      <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-        <CardTitle className="text-muted-foreground text-sm font-medium">{label}</CardTitle>
-        <Icon className="text-muted-foreground size-4" />
-      </CardHeader>
-      <CardContent>
-        <p className="text-2xl font-bold tracking-tight">{value}</p>
-      </CardContent>
-    </Card>
+    <motion.article
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.3, delay: Math.min(index, 8) * 0.03 }}
+      className="card-lift bg-card flex flex-col rounded-3xl border p-5"
+    >
+      <div className="flex items-start gap-3.5">
+        <div className="bg-primary-soft text-primary flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl text-sm font-semibold">
+          {worker.avatar_url ? (
+            <img src={worker.avatar_url} alt={worker.full_name} className="size-full object-cover" />
+          ) : (
+            initials || "SL"
+          )}
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1.5">
+            <h3 className="text-foreground truncate text-sm font-semibold">{worker.full_name}</h3>
+            {worker.is_verified && <BadgeCheck className="text-accent size-4 shrink-0" />}
+          </div>
+          <p className="text-muted-foreground truncate text-xs">{worker.profession}</p>
+          <div className="mt-1.5 flex items-center gap-1 text-xs">
+            <Star className="fill-warning text-warning size-3.5" />
+            <span className="text-foreground font-medium">{worker.rating.toFixed(1)}</span>
+            <span className="text-muted-foreground">({worker.reviews_count})</span>
+          </div>
+        </div>
+      </div>
+
+      {worker.skills.length > 0 && (
+        <div className="mt-4 flex flex-wrap gap-1.5">
+          {worker.skills.slice(0, 4).map((s) => (
+            <Badge key={s} variant="secondary" className="rounded-full font-normal">
+              {s}
+            </Badge>
+          ))}
+        </div>
+      )}
+
+      <dl className="text-muted-foreground mt-4 space-y-1.5 text-xs">
+        <div className="flex items-center gap-2">
+          <Briefcase className="size-3.5 shrink-0" />
+          <span>
+            {worker.experience_years} yr{worker.experience_years === 1 ? "" : "s"} experience
+            {worker.hourly_rate > 0 && ` · ₹${worker.hourly_rate}/hr`}
+          </span>
+        </div>
+        <div className="flex items-center gap-2">
+          <MapPin className="size-3.5 shrink-0" />
+          <span className="truncate">{worker.location ?? "Location not set"}</span>
+        </div>
+        <div className="flex items-center gap-2">
+          <Clock className="size-3.5 shrink-0" />
+          <span className="truncate">{worker.working_hours ?? "Hours not set"}</span>
+        </div>
+        <div className="flex items-center gap-2">
+          <Phone className="size-3.5 shrink-0" />
+          <span>{worker.phone ?? "Phone not shared"}</span>
+        </div>
+      </dl>
+
+      <div className="mt-4 flex items-center gap-2">
+        <span
+          className={cn(
+            "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium",
+            worker.is_available
+              ? "bg-primary-soft text-primary"
+              : "bg-muted text-muted-foreground",
+          )}
+        >
+          <span
+            className={cn(
+              "size-1.5 rounded-full",
+              worker.is_available ? "bg-primary" : "bg-muted-foreground",
+            )}
+          />
+          {worker.is_available ? "Available now" : "Unavailable"}
+        </span>
+      </div>
+
+      <div className="mt-4 flex gap-2">
+        <Button
+          size="sm"
+          className="flex-1 rounded-full"
+          disabled={!worker.phone}
+          onClick={() => {
+            if (worker.phone) window.location.href = `tel:${worker.phone}`;
+          }}
+        >
+          <Phone className="size-3.5" />
+          Contact
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          className="flex-1 rounded-full"
+          onClick={() => toast.info("Chat is coming soon — use Contact for now.")}
+        >
+          <MessageSquare className="size-3.5" />
+          Chat
+        </Button>
+      </div>
+    </motion.article>
   );
 }
 
-type WorkerRow = {
-  id: string;
-  hourly_rate: number | null;
-  experience_years: number | null;
-  rating: number | null;
-  reviews_count: number | null;
-  is_verified: boolean | null;
-  skill: string | null;
-  full_name: string;
-  avatar_url: string | null;
-  location: string | null;
-};
+/* ------------------------- worker ------------------------- */
 
-function WorkerCard({ worker }: { worker: WorkerRow }) {
+type ProfileRow = { full_name?: string | null; phone?: string | null; location?: string | null; avatar_url?: string | null } | null;
+
+function WorkerDashboard({ userId, profile }: { userId: string; profile: ProfileRow }) {
+  const qc = useQueryClient();
+
+  const { data: wp, isLoading } = useQuery({
+    queryKey: ["my-worker-profile", userId],
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("worker_profiles")
+        .select("*")
+        .eq("user_id", userId)
+        .maybeSingle();
+      return data;
+    },
+  });
+
+  const [form, setForm] = useState<null | {
+    full_name: string;
+    phone: string;
+    location: string;
+    avatar_url: string;
+    profession: string;
+    skills: string;
+    experience_years: string;
+    hourly_rate: string;
+    working_hours: string;
+    bio: string;
+    is_available: boolean;
+  }>(null);
+
+  const state =
+    form ??
+    ({
+      full_name: profile?.full_name ?? "",
+      phone: profile?.phone ?? "",
+      location: profile?.location ?? "",
+      avatar_url: profile?.avatar_url ?? "",
+      profession: (wp?.profession || wp?.headline || "") as string,
+      skills: ((wp?.skills as string[] | null) ?? []).join(", "),
+      experience_years: String(wp?.experience_years ?? ""),
+      hourly_rate: String(wp?.hourly_rate ?? ""),
+      working_hours: wp?.working_hours ?? "",
+      bio: wp?.bio ?? "",
+      is_available: wp?.is_available ?? true,
+    } as const);
+
+  const set = (patch: Partial<typeof state>) => setForm({ ...state, ...patch });
+
+  const save = useMutation({
+    mutationFn: async () => {
+      const skills = state.skills
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .slice(0, 20);
+
+      const { error: pErr } = await supabase
+        .from("profiles")
+        .update({
+          full_name: state.full_name.trim(),
+          phone: state.phone.trim() || null,
+          location: state.location.trim() || null,
+          avatar_url: state.avatar_url || null,
+        })
+        .eq("id", userId);
+      if (pErr) throw pErr;
+
+      const payload = {
+        user_id: userId,
+        profession: state.profession.trim(),
+        headline: state.profession.trim(),
+        skills,
+        experience_years: Number(state.experience_years) || 0,
+        hourly_rate: Number(state.hourly_rate) || 0,
+        working_hours: state.working_hours.trim() || null,
+        bio: state.bio.trim() || null,
+        service_area: state.location.trim() || null,
+        is_available: state.is_available,
+      };
+
+      const { error: wErr } = wp
+        ? await supabase.from("worker_profiles").update(payload).eq("id", wp.id)
+        : await supabase.from("worker_profiles").insert(payload);
+      if (wErr) throw wErr;
+    },
+    onSuccess: () => {
+      toast.success("Profile saved — customers can see it now.");
+      qc.invalidateQueries({ queryKey: ["my-worker-profile", userId] });
+      qc.invalidateQueries({ queryKey: ["workers"] });
+      qc.invalidateQueries({ queryKey: ["session-user"] });
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  const filled = [
+    state.full_name,
+    state.phone,
+    state.location,
+    state.avatar_url,
+    state.profession,
+    state.skills,
+    state.working_hours,
+  ].filter((v) => String(v).trim().length > 0).length;
+  const completion = Math.round((filled / 7) * 100);
+
+  if (isLoading) {
+    return (
+      <div className="flex min-h-[60vh] items-center justify-center">
+        <Loader2 className="text-muted-foreground size-5 animate-spin" />
+      </div>
+    );
+  }
+
   return (
-    <Card className="transition-shadow hover:shadow-lg">
-      <CardContent className="p-5">
-        <div className="flex items-center gap-3">
-          <div className="bg-primary-soft text-primary flex size-11 items-center justify-center overflow-hidden rounded-full text-sm font-semibold">
-            {worker.avatar_url ? (
-              <img src={worker.avatar_url} alt="" className="size-full object-cover" />
+    <div className="mx-auto w-full max-w-3xl px-1 py-2">
+      <h1 className="text-foreground text-2xl font-bold tracking-tight sm:text-3xl">
+        Your professional profile
+      </h1>
+      <p className="text-muted-foreground mt-1.5 text-sm">
+        Everything you save here is what customers see when they search.
+      </p>
+
+      <div className="bg-card mt-6 rounded-3xl border p-5">
+        <div className="flex items-center justify-between text-sm">
+          <span className="font-medium">Profile completion</span>
+          <span className="text-muted-foreground">{completion}%</span>
+        </div>
+        <div className="bg-muted mt-3 h-2 overflow-hidden rounded-full">
+          <motion.div
+            className="bg-primary h-full rounded-full"
+            initial={{ width: 0 }}
+            animate={{ width: `${completion}%` }}
+            transition={{ duration: 0.5 }}
+          />
+        </div>
+      </div>
+
+      <form
+        className="mt-6 space-y-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          save.mutate();
+        }}
+      >
+        <div className="bg-card flex items-center gap-4 rounded-3xl border p-5">
+          <div className="bg-primary-soft text-primary flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl text-xs">
+            {state.avatar_url ? (
+              <img src={state.avatar_url} alt="" className="size-full object-cover" />
             ) : (
-              worker.full_name.slice(0, 2).toUpperCase()
+              "Photo"
             )}
           </div>
-          <div className="min-w-0">
-            <p className="truncate font-semibold">{worker.full_name}</p>
-            <p className="text-muted-foreground truncate text-xs">
-              {worker.skill ?? "Service pro"}
-            </p>
+          <div className="min-w-0 flex-1">
+            <Label htmlFor="avatar" className="text-sm">
+              Profile photo
+            </Label>
+            <input
+              id="avatar"
+              type="file"
+              accept="image/*"
+              className="text-muted-foreground mt-1.5 block w-full text-xs"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (!file) return;
+                if (file.size > 400 * 1024) {
+                  toast.error("Image must be smaller than 400KB");
+                  return;
+                }
+                const reader = new FileReader();
+                reader.onload = () => set({ avatar_url: String(reader.result) });
+                reader.readAsDataURL(file);
+              }}
+            />
           </div>
         </div>
-        <div className="text-muted-foreground mt-4 grid grid-cols-2 gap-y-2 text-sm">
-          <span className="flex items-center gap-1.5">
-            <Star className="fill-warning text-warning size-3.5" />
-            {Number(worker.rating ?? 0).toFixed(1)} ({worker.reviews_count ?? 0})
-          </span>
-          <span>₹{worker.hourly_rate ?? "—"}/hr</span>
-          <span className="flex items-center gap-1.5">
-            <MapPin className="size-3.5" />
-            {worker.location ?? "Nearby"}
-          </span>
-          <span>{worker.experience_years ?? 0} yrs exp</span>
+
+        <FloatingInput
+          label="Full name"
+          value={state.full_name}
+          onChange={(e) => set({ full_name: e.target.value })}
+        />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <FloatingInput
+            label="Phone"
+            value={state.phone}
+            onChange={(e) => set({ phone: e.target.value })}
+          />
+          <FloatingInput
+            label="Location / service area"
+            value={state.location}
+            onChange={(e) => set({ location: e.target.value })}
+          />
+        </div>
+        <FloatingInput
+          label="Profession (e.g. Electrician)"
+          value={state.profession}
+          onChange={(e) => set({ profession: e.target.value })}
+        />
+        <FloatingInput
+          label="Skills (comma separated)"
+          value={state.skills}
+          onChange={(e) => set({ skills: e.target.value })}
+        />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <FloatingInput
+            label="Years of experience"
+            type="number"
+            min={0}
+            max={70}
+            value={state.experience_years}
+            onChange={(e) => set({ experience_years: e.target.value })}
+          />
+          <FloatingInput
+            label="Hourly rate (₹)"
+            type="number"
+            min={0}
+            value={state.hourly_rate}
+            onChange={(e) => set({ hourly_rate: e.target.value })}
+          />
+        </div>
+        <FloatingInput
+          label="Working hours (e.g. Mon–Sat, 9am–7pm)"
+          value={state.working_hours}
+          onChange={(e) => set({ working_hours: e.target.value })}
+        />
+
+        <div className="space-y-1.5">
+          <Label htmlFor="bio">About your work</Label>
+          <Textarea
+            id="bio"
+            rows={4}
+            className="rounded-2xl"
+            value={state.bio}
+            onChange={(e) => set({ bio: e.target.value })}
+          />
         </div>
 
-        <Button className="mt-4 w-full" size="sm" asChild>
-          <Link to="/search">View profile</Link>
-        </Button>
-      </CardContent>
-    </Card>
-  );
-}
+        <div className="bg-card flex items-center justify-between rounded-3xl border p-5">
+          <div>
+            <p className="text-sm font-medium">Available for new jobs</p>
+            <p className="text-muted-foreground text-xs">
+              Turn off when you are fully booked — customers see this instantly.
+            </p>
+          </div>
+          <Switch
+            checked={state.is_available}
+            onCheckedChange={(v) => set({ is_available: v })}
+          />
+        </div>
 
-function EmptyState({ text }: { text: string }) {
-  return (
-    <div className="text-muted-foreground rounded-2xl border border-dashed p-8 text-center text-sm">
-      {text}
+        <Button
+          type="submit"
+          size="lg"
+          className="w-full rounded-2xl"
+          disabled={save.isPending}
+        >
+          {save.isPending && <Loader2 className="size-4 animate-spin" />}
+          Save profile
+        </Button>
+      </form>
     </div>
   );
 }
