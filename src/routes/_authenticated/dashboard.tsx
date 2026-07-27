@@ -272,7 +272,13 @@ function WorkerCard({ worker, index }: { worker: PublicWorker; index: number }) 
 
 /* ------------------------- worker ------------------------- */
 
-type ProfileRow = { full_name?: string | null; phone?: string | null; location?: string | null; avatar_url?: string | null } | null;
+type ProfileRow = {
+  full_name?: string | null;
+  phone?: string | null;
+  location?: string | null;
+  avatar_url?: string | null;
+  bio?: string | null;
+} | null;
 
 function WorkerDashboard({ userId, profile }: { userId: string; profile: ProfileRow }) {
   const qc = useQueryClient();
@@ -315,7 +321,7 @@ function WorkerDashboard({ userId, profile }: { userId: string; profile: Profile
       experience_years: String(wp?.experience_years ?? ""),
       hourly_rate: String(wp?.hourly_rate ?? ""),
       working_hours: wp?.working_hours ?? "",
-      bio: wp?.bio ?? "",
+      bio: profile?.bio ?? "",
       is_available: wp?.is_available ?? true,
     } as const);
 
@@ -336,6 +342,7 @@ function WorkerDashboard({ userId, profile }: { userId: string; profile: Profile
           phone: state.phone.trim() || null,
           location: state.location.trim() || null,
           avatar_url: state.avatar_url || null,
+          bio: state.bio.trim() || null,
         })
         .eq("id", userId);
       if (pErr) throw pErr;
@@ -348,7 +355,6 @@ function WorkerDashboard({ userId, profile }: { userId: string; profile: Profile
         experience_years: Number(state.experience_years) || 0,
         hourly_rate: Number(state.hourly_rate) || 0,
         working_hours: state.working_hours.trim() || null,
-        bio: state.bio.trim() || null,
         service_area: state.location.trim() || null,
         is_available: state.is_available,
       };
