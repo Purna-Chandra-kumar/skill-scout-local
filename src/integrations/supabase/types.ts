@@ -413,11 +413,14 @@ export type Database = {
           latitude: number | null
           longitude: number | null
           portfolio: Json
+          profession: string
           rating: number
           reviews_count: number
           service_area: string | null
+          skills: string[]
           updated_at: string
           user_id: string
+          working_hours: string | null
         }
         Insert: {
           certificates?: Json
@@ -432,11 +435,14 @@ export type Database = {
           latitude?: number | null
           longitude?: number | null
           portfolio?: Json
+          profession?: string
           rating?: number
           reviews_count?: number
           service_area?: string | null
+          skills?: string[]
           updated_at?: string
           user_id: string
+          working_hours?: string | null
         }
         Update: {
           certificates?: Json
@@ -451,11 +457,14 @@ export type Database = {
           latitude?: number | null
           longitude?: number | null
           portfolio?: Json
+          profession?: string
           rating?: number
           reviews_count?: number
           service_area?: string | null
+          skills?: string[]
           updated_at?: string
           user_id?: string
+          working_hours?: string | null
         }
         Relationships: []
       }
