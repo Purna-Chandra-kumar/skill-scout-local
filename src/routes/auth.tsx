@@ -1,6 +1,8 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { motion } from "framer-motion";
 import { Eye, EyeOff, Loader2 } from "lucide-react";
+
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
@@ -20,10 +22,11 @@ type Tab = "customer" | "worker";
 type Mode = "login" | "register";
 
 export const Route = createFileRoute("/auth")({
-  validateSearch: (search: Record<string, unknown>) => ({
-    mode: search.mode === "register" ? ("register" as const) : ("login" as const),
-    tab: search.tab === "worker" ? ("worker" as const) : ("customer" as const),
+  validateSearch: z.object({
+    mode: z.enum(["login", "register"]).optional().catch("login"),
+    tab: z.enum(["customer", "worker"]).optional().catch("customer"),
   }),
+
   head: () => ({
     meta: [
       { title: "Sign in or create your SkillLink AI account" },
@@ -67,8 +70,8 @@ const registerSchema = z
 function AuthPage() {
   const search = Route.useSearch();
   const navigate = useNavigate();
-  const [mode, setMode] = useState<Mode>(search.mode);
-  const [tab, setTab] = useState<Tab>(search.tab);
+  const [mode, setMode] = useState<Mode>(search.mode ?? "login");
+  const [tab, setTab] = useState<Tab>(search.tab ?? "customer");
 
   useEffect(() => {
     supabase.auth.getUser().then(({ data }) => {
@@ -77,58 +80,100 @@ function AuthPage() {
   }, [navigate]);
 
   return (
-    <div className="bg-background flex min-h-screen items-center justify-center px-4 py-10">
-      <div
-        aria-hidden
-        className="pointer-events-none fixed inset-0 opacity-[0.07]"
-        style={{ backgroundImage: "var(--gradient-brand)" }}
-      />
-      <div className="relative w-full max-w-md">
-        <div className="mb-6 flex justify-center">
+    <div className="grid min-h-screen lg:grid-cols-2">
+      {/* Brand panel */}
+      <aside
+        className="relative hidden overflow-hidden p-12 lg:flex lg:flex-col lg:justify-between"
+        style={{ backgroundImage: "var(--gradient-hero)" }}
+      >
+        <div
+          aria-hidden
+          className="pointer-events-none absolute -bottom-24 -left-16 size-96 rounded-full opacity-25 blur-3xl"
+          style={{ backgroundColor: "var(--accent)" }}
+        />
+        <div className="relative">
           <Logo />
         </div>
-        <div className="bg-card animate-in fade-in slide-in-from-bottom-3 rounded-2xl border p-6 shadow-xl duration-500 sm:p-8">
-          <div className="text-center">
-            <h1 className="text-2xl font-bold tracking-tight">
-              {mode === "login" ? "Welcome back" : "Create your account"}
-            </h1>
-            <p className="text-muted-foreground mt-1.5 text-sm">
-              {mode === "login"
-                ? "Sign in to continue to SkillLink AI"
-                : "Join the intelligent hyperlocal marketplace"}
+        <div className="relative">
+          <h2 className="text-primary-foreground text-4xl leading-tight font-bold tracking-tight">
+            Trusted local professionals, one tap away.
+          </h2>
+          <p className="text-primary-foreground/75 mt-4 max-w-md">
+            Verified workers, honest ratings and live chat — SkillLink AI connects customers and
+            professionals across the city.
+          </p>
+          <ul className="text-primary-foreground/80 mt-8 space-y-3 text-sm">
+            <li>✓ Identity-verified professionals</li>
+            <li>✓ Ratings from real completed bookings</li>
+            <li>✓ Secure, tracked payments</li>
+          </ul>
+        </div>
+        <p className="text-primary-foreground/60 relative text-xs">
+          © {new Date().getFullYear()} SkillLink AI
+        </p>
+      </aside>
+
+      {/* Form panel */}
+      <div className="bg-background flex items-center justify-center px-4 py-10 sm:px-8">
+        <motion.div
+          initial={{ opacity: 0, y: 18 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.45 }}
+          className="w-full max-w-md"
+        >
+          <div className="mb-6 flex justify-center lg:hidden">
+            <Logo />
+          </div>
+          <div className="bg-card rounded-3xl border p-6 shadow-xl sm:p-8">
+            <div className="text-center">
+              <h1 className="text-2xl font-bold tracking-tight">
+                {mode === "login" ? "Welcome back" : "Create your account"}
+              </h1>
+              <p className="text-muted-foreground mt-1.5 text-sm">
+                {mode === "login"
+                  ? "Sign in to continue to SkillLink AI"
+                  : "Join the intelligent hyperlocal marketplace"}
+              </p>
+            </div>
+
+            <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)} className="mt-6">
+              <TabsList className="grid w-full grid-cols-2">
+                <TabsTrigger value="customer">Customer</TabsTrigger>
+                <TabsTrigger value="worker">Worker</TabsTrigger>
+              </TabsList>
+            </Tabs>
+
+            <motion.div
+              key={`${mode}-${tab}`}
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.3 }}
+              className="mt-6"
+            >
+              {mode === "login" ? (
+                <LoginForm role={tab} />
+              ) : (
+                <RegisterForm role={tab} onDone={() => setMode("login")} />
+              )}
+            </motion.div>
+
+            <p className="text-muted-foreground mt-6 text-center text-sm">
+              {mode === "login" ? "Don't have an account?" : "Already have an account?"}{" "}
+              <button
+                type="button"
+                className="text-accent font-semibold hover:underline"
+                onClick={() => setMode(mode === "login" ? "register" : "login")}
+              >
+                {mode === "login" ? "Create one" : "Sign in"}
+              </button>
             </p>
           </div>
-
-          <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)} className="mt-6">
-            <TabsList className="grid w-full grid-cols-2">
-              <TabsTrigger value="customer">Customer</TabsTrigger>
-              <TabsTrigger value="worker">Worker</TabsTrigger>
-            </TabsList>
-          </Tabs>
-
-          <div className="mt-6">
-            {mode === "login" ? (
-              <LoginForm role={tab} />
-            ) : (
-              <RegisterForm role={tab} onDone={() => setMode("login")} />
-            )}
-          </div>
-
-          <p className="text-muted-foreground mt-6 text-center text-sm">
-            {mode === "login" ? "Don't have an account?" : "Already have an account?"}{" "}
-            <button
-              type="button"
-              className="text-primary font-semibold hover:underline"
-              onClick={() => setMode(mode === "login" ? "register" : "login")}
-            >
-              {mode === "login" ? "Create one" : "Sign in"}
-            </button>
-          </p>
-        </div>
+        </motion.div>
       </div>
     </div>
   );
 }
+
 
 function GoogleButton({ label }: { label: string }) {
   const [loading, setLoading] = useState(false);
@@ -195,7 +240,7 @@ function LoginForm({ role }: { role: Tab }) {
     <form
       className="space-y-4"
       onSubmit={handleSubmit(async (values) => {
-        const { error } = await supabase.auth.signInWithPassword({
+        const { data, error } = await supabase.auth.signInWithPassword({
           email: values.email,
           password: values.password,
         });
@@ -203,9 +248,15 @@ function LoginForm({ role }: { role: Tab }) {
           toast.error(error.message);
           return;
         }
+        if (data.user && !data.user.email_confirmed_at) {
+          await supabase.auth.signOut();
+          toast.error("Please verify your email first. Check your inbox for the link.");
+          return;
+        }
         toast.success(`Signed in as ${role === "worker" ? "professional" : "customer"}`);
         navigate({ to: "/dashboard", replace: true });
       })}
+
     >
       <div className="space-y-1.5">
         <Label htmlFor="login-email">Email</Label>
