@@ -164,3 +164,23 @@
     -webkit-font-smoothing: antialiased;
   }
 }
+
+@utility btn-gradient {
+  background-image: var(--gradient-brand);
+  color: var(--color-primary-foreground);
+  transition: box-shadow 0.3s ease, transform 0.2s ease, filter 0.3s ease;
+
+  &:hover {
+    box-shadow: var(--shadow-glow);
+    filter: brightness(1.08);
+  }
+}
+
+@utility card-lift {
+  transition: transform 0.25s ease, box-shadow 0.25s ease;
+
+  &:hover {
+    transform: translateY(-4px);
+    box-shadow: var(--shadow-card);
+  }
+}
