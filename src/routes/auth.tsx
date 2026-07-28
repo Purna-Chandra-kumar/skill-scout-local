@@ -161,6 +161,16 @@ function AuthPage() {
             ))}
           </div>
 
+          {pendingEmail && mode === "login" && (
+            <div className="border-primary/25 bg-primary-soft text-primary mt-6 rounded-2xl border p-4 text-sm">
+              <p className="font-semibold">Verification email sent</p>
+              <p className="text-primary/80 mt-1">
+                We sent a verification link to <span className="font-medium">{pendingEmail}</span>.
+                Open it to verify your email, then sign in below.
+              </p>
+            </div>
+          )}
+
           <AnimatePresence mode="wait">
             <motion.div
               key={`${mode}-${role}`}
@@ -173,10 +183,17 @@ function AuthPage() {
               {mode === "login" ? (
                 <LoginForm />
               ) : (
-                <RegisterForm role={role} onDone={() => setMode("login")} />
+                <RegisterForm
+                  role={role}
+                  onDone={(email) => {
+                    setPendingEmail(email);
+                    setMode("login");
+                  }}
+                />
               )}
             </motion.div>
           </AnimatePresence>
+
 
           <p className="text-muted-foreground mt-7 text-center text-sm">
             {mode === "login" ? "Don't have an account?" : "Already have an account?"}{" "}
