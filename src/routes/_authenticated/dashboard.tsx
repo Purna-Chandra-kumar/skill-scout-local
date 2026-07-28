@@ -25,8 +25,6 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { toast } from "sonner";
-
 import { EmptyState, SectionHeader, StatCard, StatusBadge } from "@/components/dashboard/stat-card";
 import { WorkerProfileForm } from "@/components/worker/worker-profile-form";
 import { Badge } from "@/components/ui/badge";
@@ -488,5 +486,3 @@ function WorkerCard({ worker, index }: { worker: PublicWorker; index: number }) 
     </motion.article>
   );
 }
-
-export { toast };
