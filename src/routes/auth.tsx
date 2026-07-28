@@ -305,7 +305,7 @@ function LoginForm() {
 
 /* ---------------- register ---------------- */
 
-function RegisterForm({ role, onDone }: { role: Role; onDone: () => void }) {
+function RegisterForm({ role, onDone }: { role: Role; onDone: (email: string) => void }) {
   const [showPassword, setShowPassword] = useState(false);
   const {
     register,
@@ -331,11 +331,12 @@ function RegisterForm({ role, onDone }: { role: Role; onDone: () => void }) {
     <form
       className="space-y-4"
       onSubmit={handleSubmit(async (values) => {
+        const email = values.email.trim().toLowerCase();
         const { error } = await supabase.auth.signUp({
-          email: values.email,
+          email,
           password: values.password,
           options: {
-            emailRedirectTo: `${window.location.origin}/auth`,
+            emailRedirectTo: `${window.location.origin}/verify-email`,
             data: {
               full_name: values.fullName,
               phone: values.phone,
@@ -346,13 +347,19 @@ function RegisterForm({ role, onDone }: { role: Role; onDone: () => void }) {
         });
 
         if (error) {
-          toast.error(error.message);
+          const message = error.message.toLowerCase();
+          if (message.includes("already registered") || message.includes("already been")) {
+            toast.error("This email is already registered — sign in instead.");
+          } else {
+            toast.error(error.message);
+          }
           return;
         }
 
-        toast.success("Account created — check your email to verify, then sign in.");
-        onDone();
+        toast.success(`Verification email sent to ${email}. Verify it, then sign in.`);
+        onDone(email);
       })}
+
     >
       <FloatingInput label="Full name" autoComplete="name" error={errors.fullName?.message} {...register("fullName")} />
       <FloatingInput label="Email" type="email" autoComplete="email" error={errors.email?.message} {...register("email")} />
