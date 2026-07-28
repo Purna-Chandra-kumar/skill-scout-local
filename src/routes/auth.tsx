@@ -229,29 +229,45 @@ function LoginForm() {
     <form
       className="space-y-4"
       onSubmit={handleSubmit(async (values) => {
+        const email = values.email.trim().toLowerCase();
         const { data, error } = await supabase.auth.signInWithPassword({
-          email: values.email,
+          email,
           password: values.password,
         });
 
         if (error) {
-          if (error.message.toLowerCase().includes("not confirmed")) {
-            toast.error("Please verify your email first — check your inbox for the link.");
-          } else {
-            toast.error("Incorrect email or password.");
+          const message = error.message.toLowerCase();
+          if (message.includes("not confirmed")) {
+            toast.error("Please verify your email before signing in.");
+            return;
           }
+          // Distinguish "no such account" from a wrong password using the
+          // public profiles directory (profiles are publicly readable).
+          const { data: existing } = await supabase
+            .from("profiles")
+            .select("id")
+            .eq("email", email)
+            .maybeSingle();
+          toast.error(existing ? "Incorrect password." : "Email not found. Create an account first.");
           return;
         }
 
         if (data.user && !data.user.email_confirmed_at) {
           await supabase.auth.signOut();
-          toast.error("Please verify your email first — check your inbox for the link.");
+          toast.error("Please verify your email before signing in.");
           return;
         }
 
-        toast.success("Signed in");
+        const { data: roles } = await supabase
+          .from("user_roles")
+          .select("role")
+          .eq("user_id", data.user!.id);
+        const isWorker = (roles ?? []).some((r) => r.role === "worker");
+
+        toast.success(isWorker ? "Welcome back, professional!" : "Signed in");
         await navigate({ to: "/dashboard", replace: true });
       })}
+
     >
       <FloatingInput label="Email" type="email" autoComplete="email" error={errors.email?.message} {...register("email")} />
 
