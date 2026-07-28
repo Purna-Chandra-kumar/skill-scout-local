@@ -11,11 +11,10 @@ import {
   Search,
   Settings,
   Star,
-  Users,
 } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { Logo } from "@/components/brand/logo";
+import { Wordmark } from "@/components/brand/wordmark";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -26,12 +25,11 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
-import { useProfile, useUser } from "@/hooks/use-auth";
+import { useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
-const NAV = [
+const CUSTOMER_NAV = [
   { label: "Dashboard", to: "/dashboard", icon: LayoutDashboard },
   { label: "Search Workers", to: "/search", icon: Search },
   { label: "Bookings", to: "/bookings", icon: CalendarCheck },
@@ -42,13 +40,24 @@ const NAV = [
   { label: "Settings", to: "/settings", icon: Settings },
 ] as const;
 
+const WORKER_NAV = [
+  { label: "Dashboard", to: "/dashboard", icon: LayoutDashboard },
+  { label: "Bookings", to: "/bookings", icon: CalendarCheck },
+  { label: "Messages", to: "/messages", icon: MessageSquare },
+  { label: "Payments", to: "/payments", icon: CreditCard },
+  { label: "Reviews", to: "/reviews", icon: Star },
+  { label: "Settings", to: "/settings", icon: Settings },
+] as const;
+
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { user } = useUser();
-  const { data } = useProfile(user?.id);
-  const profile = data?.profile;
+  const { data: session } = useSession();
+
+  const isWorker = session?.role === "worker";
+  const nav = isWorker ? WORKER_NAV : CUSTOMER_NAV;
+  const profile = session?.profile;
 
   async function signOut() {
     await queryClient.cancelQueries();
@@ -57,7 +66,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     navigate({ to: "/auth", replace: true });
   }
 
-  const initials = (profile?.full_name || user?.email || "U")
+  const initials = (profile?.full_name || session?.email || "U")
     .split(" ")
     .map((p) => p[0])
     .join("")
@@ -65,21 +74,22 @@ export function AppShell({ children }: { children: ReactNode }) {
     .toUpperCase();
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="bg-background min-h-screen">
       <header className="bg-card/85 sticky top-0 z-30 border-b backdrop-blur">
         <div className="flex h-16 items-center gap-4 px-4 sm:px-6">
-          <Logo to="/dashboard" />
-          <div className="relative mx-auto hidden w-full max-w-md md:block">
-            <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2" />
-            <Input
-              readOnly
-              onClick={() => navigate({ to: "/search" })}
-              placeholder="Find an electrician near MVP Colony…"
-              className="bg-muted/60 cursor-pointer pl-9"
-            />
-          </div>
+          <Wordmark to="/dashboard" />
+          {isWorker && (
+            <span className="bg-primary-soft text-primary hidden rounded-full px-3 py-1 text-xs font-semibold sm:inline-flex">
+              Professional
+            </span>
+          )}
           <div className="ml-auto flex items-center gap-2">
-            <Button variant="ghost" size="icon" aria-label="Notifications">
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Notifications"
+              onClick={() => navigate({ to: "/messages" })}
+            >
               <Bell className="size-5" />
             </Button>
             <DropdownMenu>
@@ -95,14 +105,14 @@ export function AppShell({ children }: { children: ReactNode }) {
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-56">
                 <DropdownMenuLabel className="truncate">
-                  {profile?.full_name || user?.email}
+                  {profile?.full_name || session?.email}
                 </DropdownMenuLabel>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={() => navigate({ to: "/settings" })}>
                   <Settings className="mr-2 size-4" /> Settings
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={signOut}>
-                  <LogOut className="mr-2 size-4" /> Sign out
+                  <LogOut className="mr-2 size-4" /> Logout
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -111,9 +121,9 @@ export function AppShell({ children }: { children: ReactNode }) {
       </header>
 
       <div className="flex">
-        <aside className="bg-card sticky top-16 hidden h-[calc(100vh-4rem)] w-64 shrink-0 border-r p-4 lg:block">
+        <aside className="bg-card sticky top-16 hidden h-[calc(100vh-4rem)] w-60 shrink-0 flex-col border-r p-4 lg:flex">
           <nav className="space-y-1">
-            {NAV.map((item) => {
+            {nav.map((item) => {
               const active = pathname === item.to;
               return (
                 <Link
@@ -131,22 +141,22 @@ export function AppShell({ children }: { children: ReactNode }) {
                 </Link>
               );
             })}
+            <button
+              type="button"
+              onClick={signOut}
+              className="text-muted-foreground hover:bg-muted hover:text-foreground flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors"
+            >
+              <LogOut className="size-4.5" />
+              Logout
+            </button>
           </nav>
-          <div className="bg-secondary-soft mt-6 rounded-2xl p-4">
-            <p className="flex items-center gap-2 text-sm font-semibold">
-              <Users className="size-4" /> Invite a pro
-            </p>
-            <p className="text-muted-foreground mt-1 text-xs">
-              Know a great professional? Bring them onto SkillLink AI.
-            </p>
-          </div>
         </aside>
 
         <main className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">{children}</main>
       </div>
 
       <nav className="bg-card fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t py-2 lg:hidden">
-        {NAV.slice(0, 5).map((item) => {
+        {nav.slice(0, 5).map((item) => {
           const active = pathname === item.to;
           return (
             <Link

@@ -20,7 +20,9 @@ export const Route = createFileRoute("/auth")({
   validateSearch: z.object({
     mode: z.enum(["login", "register"]).optional().catch("login"),
     tab: z.enum(["customer", "worker"]).optional().catch("customer"),
+    verified: z.boolean().optional().catch(undefined),
   }),
+
   head: () => ({
     meta: [
       { title: "Sign in or create your SkillLink AI account" },
@@ -89,6 +91,13 @@ function AuthPage() {
   const [mode, setMode] = useState<Mode>(search.mode ?? "login");
   const [role, setRole] = useState<Role>(search.tab ?? "customer");
   const [checking, setChecking] = useState(true);
+  const [pendingEmail, setPendingEmail] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (search.verified) {
+      toast.success("Email verified successfully — please sign in.");
+    }
+  }, [search.verified]);
 
   useEffect(() => {
     let active = true;
@@ -109,6 +118,7 @@ function AuthPage() {
       </div>
     );
   }
+
 
   return (
     <div className="bg-background flex min-h-screen flex-col">
@@ -151,6 +161,16 @@ function AuthPage() {
             ))}
           </div>
 
+          {pendingEmail && mode === "login" && (
+            <div className="border-primary/25 bg-primary-soft text-primary mt-6 rounded-2xl border p-4 text-sm">
+              <p className="font-semibold">Verification email sent</p>
+              <p className="text-primary/80 mt-1">
+                We sent a verification link to <span className="font-medium">{pendingEmail}</span>.
+                Open it to verify your email, then sign in below.
+              </p>
+            </div>
+          )}
+
           <AnimatePresence mode="wait">
             <motion.div
               key={`${mode}-${role}`}
@@ -163,10 +183,17 @@ function AuthPage() {
               {mode === "login" ? (
                 <LoginForm />
               ) : (
-                <RegisterForm role={role} onDone={() => setMode("login")} />
+                <RegisterForm
+                  role={role}
+                  onDone={(email) => {
+                    setPendingEmail(email);
+                    setMode("login");
+                  }}
+                />
               )}
             </motion.div>
           </AnimatePresence>
+
 
           <p className="text-muted-foreground mt-7 text-center text-sm">
             {mode === "login" ? "Don't have an account?" : "Already have an account?"}{" "}
@@ -202,29 +229,45 @@ function LoginForm() {
     <form
       className="space-y-4"
       onSubmit={handleSubmit(async (values) => {
+        const email = values.email.trim().toLowerCase();
         const { data, error } = await supabase.auth.signInWithPassword({
-          email: values.email,
+          email,
           password: values.password,
         });
 
         if (error) {
-          if (error.message.toLowerCase().includes("not confirmed")) {
-            toast.error("Please verify your email first — check your inbox for the link.");
-          } else {
-            toast.error("Incorrect email or password.");
+          const message = error.message.toLowerCase();
+          if (message.includes("not confirmed")) {
+            toast.error("Please verify your email before signing in.");
+            return;
           }
+          // Distinguish "no such account" from a wrong password using the
+          // public profiles directory (profiles are publicly readable).
+          const { data: existing } = await supabase
+            .from("profiles")
+            .select("id")
+            .eq("email", email)
+            .maybeSingle();
+          toast.error(existing ? "Incorrect password." : "Email not found. Create an account first.");
           return;
         }
 
         if (data.user && !data.user.email_confirmed_at) {
           await supabase.auth.signOut();
-          toast.error("Please verify your email first — check your inbox for the link.");
+          toast.error("Please verify your email before signing in.");
           return;
         }
 
-        toast.success("Signed in");
+        const { data: roles } = await supabase
+          .from("user_roles")
+          .select("role")
+          .eq("user_id", data.user!.id);
+        const isWorker = (roles ?? []).some((r) => r.role === "worker");
+
+        toast.success(isWorker ? "Welcome back, professional!" : "Signed in");
         await navigate({ to: "/dashboard", replace: true });
       })}
+
     >
       <FloatingInput label="Email" type="email" autoComplete="email" error={errors.email?.message} {...register("email")} />
 
@@ -262,7 +305,7 @@ function LoginForm() {
 
 /* ---------------- register ---------------- */
 
-function RegisterForm({ role, onDone }: { role: Role; onDone: () => void }) {
+function RegisterForm({ role, onDone }: { role: Role; onDone: (email: string) => void }) {
   const [showPassword, setShowPassword] = useState(false);
   const {
     register,
@@ -288,11 +331,12 @@ function RegisterForm({ role, onDone }: { role: Role; onDone: () => void }) {
     <form
       className="space-y-4"
       onSubmit={handleSubmit(async (values) => {
+        const email = values.email.trim().toLowerCase();
         const { error } = await supabase.auth.signUp({
-          email: values.email,
+          email,
           password: values.password,
           options: {
-            emailRedirectTo: `${window.location.origin}/auth`,
+            emailRedirectTo: `${window.location.origin}/verify-email`,
             data: {
               full_name: values.fullName,
               phone: values.phone,
@@ -303,13 +347,19 @@ function RegisterForm({ role, onDone }: { role: Role; onDone: () => void }) {
         });
 
         if (error) {
-          toast.error(error.message);
+          const message = error.message.toLowerCase();
+          if (message.includes("already registered") || message.includes("already been")) {
+            toast.error("This email is already registered — sign in instead.");
+          } else {
+            toast.error(error.message);
+          }
           return;
         }
 
-        toast.success("Account created — check your email to verify, then sign in.");
-        onDone();
+        toast.success(`Verification email sent to ${email}. Verify it, then sign in.`);
+        onDone(email);
       })}
+
     >
       <FloatingInput label="Full name" autoComplete="name" error={errors.fullName?.message} {...register("fullName")} />
       <FloatingInput label="Email" type="email" autoComplete="email" error={errors.email?.message} {...register("email")} />
