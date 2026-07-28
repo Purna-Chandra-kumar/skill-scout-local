@@ -20,7 +20,9 @@ export const Route = createFileRoute("/auth")({
   validateSearch: z.object({
     mode: z.enum(["login", "register"]).optional().catch("login"),
     tab: z.enum(["customer", "worker"]).optional().catch("customer"),
+    verified: z.boolean().optional().catch(undefined),
   }),
+
   head: () => ({
     meta: [
       { title: "Sign in or create your SkillLink AI account" },
@@ -89,6 +91,13 @@ function AuthPage() {
   const [mode, setMode] = useState<Mode>(search.mode ?? "login");
   const [role, setRole] = useState<Role>(search.tab ?? "customer");
   const [checking, setChecking] = useState(true);
+  const [pendingEmail, setPendingEmail] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (search.verified) {
+      toast.success("Email verified successfully — please sign in.");
+    }
+  }, [search.verified]);
 
   useEffect(() => {
     let active = true;
@@ -109,6 +118,7 @@ function AuthPage() {
       </div>
     );
   }
+
 
   return (
     <div className="bg-background flex min-h-screen flex-col">
