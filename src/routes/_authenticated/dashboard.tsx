@@ -477,7 +477,7 @@ function WorkerCard({ worker, index }: { worker: PublicWorker; index: number }) 
           Contact
         </Button>
         <Button size="sm" variant="outline" className="flex-1 rounded-full" asChild>
-          <Link to="/messages" search={{ to: worker.user_id }}>
+          <Link to="/messages">
             <MessageSquare className="size-3.5" />
             Chat
           </Link>
