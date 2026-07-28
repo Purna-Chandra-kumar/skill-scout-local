@@ -1,10 +1,13 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { motion } from "framer-motion";
 import {
   BadgeCheck,
   Briefcase,
+  CalendarCheck,
+  CalendarDays,
+  CheckCircle2,
   Clock,
+  IndianRupee,
   Loader2,
   MapPin,
   MessageSquare,
@@ -13,17 +16,32 @@ import {
   Star,
 } from "lucide-react";
 import { useMemo, useState } from "react";
+import {
+  Area,
+  AreaChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip as ReTooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 import { toast } from "sonner";
 
+import { EmptyState, SectionHeader, StatCard, StatusBadge } from "@/components/dashboard/stat-card";
+import { WorkerProfileForm } from "@/components/worker/worker-profile-form";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { FloatingInput } from "@/components/ui/floating-input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { Textarea } from "@/components/ui/textarea";
-import { supabase } from "@/integrations/supabase/client";
+import {
+  isWorkerProfileComplete,
+  useMyWorkerProfile,
+  useSession,
+  type SessionData,
+} from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { filterWorkers, useWorkers, type PublicWorker } from "@/lib/workers";
+import { useMyMessages, useWorkerBookings, useWorkerReviews } from "@/lib/worker-data";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
   head: () => ({
@@ -32,7 +50,7 @@ export const Route = createFileRoute("/_authenticated/dashboard")({
       {
         name: "description",
         content:
-          "Browse verified local professionals or manage your worker profile, skills and availability on SkillLink AI.",
+          "Browse verified local professionals or track your jobs, earnings and ratings as a SkillLink AI professional.",
       },
       { property: "og:title", content: "Dashboard — SkillLink AI" },
       { property: "og:description", content: "Your SkillLink AI dashboard." },
@@ -42,26 +60,6 @@ export const Route = createFileRoute("/_authenticated/dashboard")({
   }),
   component: DashboardPage,
 });
-
-function useSession() {
-  return useQuery({
-    queryKey: ["session-user"],
-    queryFn: async () => {
-      const { data } = await supabase.auth.getUser();
-      const user = data.user;
-      if (!user) return null;
-      const [{ data: role }, { data: profile }] = await Promise.all([
-        supabase.from("user_roles").select("role").eq("user_id", user.id).maybeSingle(),
-        supabase.from("profiles").select("*").eq("id", user.id).maybeSingle(),
-      ]);
-      return {
-        user,
-        role: (role?.role ?? "customer") as "customer" | "worker",
-        profile,
-      };
-    },
-  });
-}
 
 function DashboardPage() {
   const { data: session, isLoading } = useSession();
@@ -75,9 +73,230 @@ function DashboardPage() {
   }
 
   return session.role === "worker" ? (
-    <WorkerDashboard userId={session.user.id} profile={session.profile} />
+    <WorkerHome session={session} />
   ) : (
     <CustomerDashboard name={session.profile?.full_name ?? ""} />
+  );
+}
+
+/* ------------------------- worker ------------------------- */
+
+function WorkerHome({ session }: { session: SessionData }) {
+  const { data: wp, isLoading } = useMyWorkerProfile(session.userId);
+  const complete = isWorkerProfileComplete(wp, session.profile);
+
+  if (isLoading) {
+    return (
+      <div className="flex min-h-[60vh] items-center justify-center">
+        <Loader2 className="text-muted-foreground size-5 animate-spin" />
+      </div>
+    );
+  }
+
+  // First-time setup only — once a profile exists we go straight to the dashboard.
+  if (!complete) {
+    return (
+      <div className="mx-auto w-full max-w-3xl">
+        <SectionHeader
+          title="Set up your professional profile"
+          description="Complete this once — customers can then find and book you. You can edit it any time in Settings."
+        />
+        <WorkerProfileForm
+          userId={session.userId}
+          profile={session.profile}
+          workerProfile={wp ?? null}
+          submitLabel="Finish setup"
+        />
+      </div>
+    );
+  }
+
+  return <WorkerAnalytics session={session} workerProfileId={wp!.id} wp={wp!} />;
+}
+
+function WorkerAnalytics({
+  session,
+  workerProfileId,
+  wp,
+}: {
+  session: SessionData;
+  workerProfileId: string;
+  wp: NonNullable<ReturnType<typeof useMyWorkerProfile>["data"]>;
+}) {
+  const { data: bookings = [], isLoading } = useWorkerBookings(workerProfileId);
+  const { data: reviews = [] } = useWorkerReviews(workerProfileId);
+  const { data: messages = [] } = useMyMessages(session.userId);
+
+  const stats = useMemo(() => {
+    const today = new Date().toDateString();
+    const isToday = (b: (typeof bookings)[number]) =>
+      new Date(b.scheduled_at ?? b.created_at).toDateString() === today;
+
+    const completed = bookings.filter((b) => b.status === "completed");
+    const monthStart = new Date();
+    monthStart.setDate(1);
+    monthStart.setHours(0, 0, 0, 0);
+
+    const monthlyEarnings = completed
+      .filter((b) => new Date(b.created_at) >= monthStart)
+      .reduce((sum, b) => sum + b.price, 0);
+
+    const avgRating = reviews.length
+      ? reviews.reduce((s, r) => s + r.rating, 0) / reviews.length
+      : Number(wp.rating ?? 0);
+
+    return {
+      total: bookings.length,
+      today: bookings.filter(isToday).length,
+      completed: completed.length,
+      pending: bookings.filter((b) => b.status === "pending" || b.status === "accepted").length,
+      monthlyEarnings,
+      avgRating,
+      unread: messages.filter((m) => m.receiver_id === session.userId && !m.is_read).length,
+    };
+  }, [bookings, reviews, messages, session.userId, wp.rating]);
+
+  const chartData = useMemo(() => {
+    const months: { month: string; earnings: number }[] = [];
+    for (let i = 5; i >= 0; i--) {
+      const d = new Date();
+      d.setMonth(d.getMonth() - i, 1);
+      const key = d.toLocaleString("en-IN", { month: "short" });
+      const earnings = bookings
+        .filter((b) => {
+          const bd = new Date(b.created_at);
+          return (
+            b.status === "completed" &&
+            bd.getMonth() === d.getMonth() &&
+            bd.getFullYear() === d.getFullYear()
+          );
+        })
+        .reduce((s, b) => s + b.price, 0);
+      months.push({ month: key, earnings });
+    }
+    return months;
+  }, [bookings]);
+
+  return (
+    <div className="mx-auto w-full max-w-6xl">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <SectionHeader
+          title={`Welcome back, ${(session.profile?.full_name || "Pro").split(" ")[0]}`}
+          description={`${wp.profession} · ${wp.service_area ?? session.profile?.location ?? "Service area not set"}`}
+        />
+        <Button asChild variant="outline" className="rounded-full">
+          <Link to="/settings">Edit profile</Link>
+        </Button>
+      </div>
+
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <StatCard label="Total bookings" value={stats.total} icon={CalendarCheck} index={0} />
+        <StatCard label="Today's bookings" value={stats.today} icon={CalendarDays} index={1} />
+        <StatCard
+          label="Completed jobs"
+          value={stats.completed}
+          icon={CheckCircle2}
+          tone="accent"
+          index={2}
+        />
+        <StatCard label="Pending jobs" value={stats.pending} icon={Clock} tone="warning" index={3} />
+        <StatCard
+          label="Monthly earnings"
+          value={`₹${stats.monthlyEarnings.toLocaleString("en-IN")}`}
+          hint="Completed jobs this month"
+          icon={IndianRupee}
+          index={4}
+        />
+        <StatCard
+          label="Average rating"
+          value={stats.avgRating ? stats.avgRating.toFixed(1) : "—"}
+          hint={`${reviews.length} review${reviews.length === 1 ? "" : "s"}`}
+          icon={Star}
+          tone="warning"
+          index={5}
+        />
+        <StatCard
+          label="Unread messages"
+          value={stats.unread}
+          icon={MessageSquare}
+          tone="muted"
+          index={6}
+        />
+        <StatCard
+          label="Availability"
+          value={wp.is_available ? "Available" : "Paused"}
+          hint={wp.working_hours ?? "Hours not set"}
+          icon={BadgeCheck}
+          tone={wp.is_available ? "accent" : "muted"}
+          index={7}
+        />
+      </div>
+
+      <div className="mt-6 grid gap-4 lg:grid-cols-5">
+        <div className="bg-card rounded-3xl border p-5 lg:col-span-3">
+          <h2 className="text-sm font-semibold">Earnings (last 6 months)</h2>
+          <div className="mt-4 h-64">
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart data={chartData} margin={{ left: -18, right: 6, top: 6 }}>
+                <defs>
+                  <linearGradient id="earn" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="var(--color-primary)" stopOpacity={0.35} />
+                    <stop offset="100%" stopColor="var(--color-primary)" stopOpacity={0} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" vertical={false} />
+                <XAxis dataKey="month" tickLine={false} axisLine={false} fontSize={12} />
+                <YAxis tickLine={false} axisLine={false} fontSize={12} />
+                <ReTooltip
+                  formatter={(v: number) => [`₹${v.toLocaleString("en-IN")}`, "Earnings"]}
+                  contentStyle={{ borderRadius: 12, border: "1px solid var(--color-border)" }}
+                />
+                <Area
+                  type="monotone"
+                  dataKey="earnings"
+                  stroke="var(--color-primary)"
+                  strokeWidth={2}
+                  fill="url(#earn)"
+                />
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+
+        <div className="bg-card rounded-3xl border p-5 lg:col-span-2">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-semibold">Recent bookings</h2>
+            <Link to="/bookings" className="text-primary text-xs font-semibold hover:underline">
+              View all
+            </Link>
+          </div>
+          {isLoading ? (
+            <div className="flex justify-center py-10">
+              <Loader2 className="text-muted-foreground size-5 animate-spin" />
+            </div>
+          ) : bookings.length === 0 ? (
+            <p className="text-muted-foreground py-10 text-center text-sm">
+              No bookings yet — keep your availability on to get discovered.
+            </p>
+          ) : (
+            <ul className="mt-4 space-y-3">
+              {bookings.slice(0, 6).map((b) => (
+                <li key={b.id} className="flex items-center gap-3 border-b pb-3 last:border-0">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium">{b.customer_name}</p>
+                    <p className="text-muted-foreground truncate text-xs">
+                      {b.service} ·{" "}
+                      {new Date(b.scheduled_at ?? b.created_at).toLocaleDateString("en-IN")}
+                    </p>
+                  </div>
+                  <StatusBadge status={b.status} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -133,7 +352,9 @@ function CustomerDashboard({ name }: { name: string }) {
           Available now only
         </Label>
         <span className="text-muted-foreground ml-auto text-sm">
-          {isLoading ? "Loading…" : `${results.length} professional${results.length === 1 ? "" : "s"}`}
+          {isLoading
+            ? "Loading…"
+            : `${results.length} professional${results.length === 1 ? "" : "s"}`}
         </span>
       </div>
 
@@ -142,8 +363,11 @@ function CustomerDashboard({ name }: { name: string }) {
           <Loader2 className="text-muted-foreground size-5 animate-spin" />
         </div>
       ) : results.length === 0 ? (
-        <div className="text-muted-foreground bg-card mt-8 rounded-3xl border p-12 text-center text-sm">
-          No professionals match your search yet.
+        <div className="mt-8">
+          <EmptyState
+            title="No professionals match your search yet"
+            description="Try a different skill or clear the location filter."
+          />
         </div>
       ) : (
         <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -229,9 +453,7 @@ function WorkerCard({ worker, index }: { worker: PublicWorker; index: number }) 
         <span
           className={cn(
             "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium",
-            worker.is_available
-              ? "bg-primary-soft text-primary"
-              : "bg-muted text-muted-foreground",
+            worker.is_available ? "bg-primary-soft text-primary" : "bg-muted text-muted-foreground",
           )}
         >
           <span
@@ -256,289 +478,15 @@ function WorkerCard({ worker, index }: { worker: PublicWorker; index: number }) 
           <Phone className="size-3.5" />
           Contact
         </Button>
-        <Button
-          size="sm"
-          variant="outline"
-          className="flex-1 rounded-full"
-          onClick={() => toast.info("Chat is coming soon — use Contact for now.")}
-        >
-          <MessageSquare className="size-3.5" />
-          Chat
+        <Button size="sm" variant="outline" className="flex-1 rounded-full" asChild>
+          <Link to="/messages" search={{ to: worker.user_id }}>
+            <MessageSquare className="size-3.5" />
+            Chat
+          </Link>
         </Button>
       </div>
     </motion.article>
   );
 }
 
-/* ------------------------- worker ------------------------- */
-
-type ProfileRow = {
-  full_name?: string | null;
-  phone?: string | null;
-  location?: string | null;
-  avatar_url?: string | null;
-  bio?: string | null;
-} | null;
-
-function WorkerDashboard({ userId, profile }: { userId: string; profile: ProfileRow }) {
-  const qc = useQueryClient();
-
-  const { data: wp, isLoading } = useQuery({
-    queryKey: ["my-worker-profile", userId],
-    queryFn: async () => {
-      const { data } = await supabase
-        .from("worker_profiles")
-        .select("*")
-        .eq("user_id", userId)
-        .maybeSingle();
-      return data;
-    },
-  });
-
-  const [form, setForm] = useState<null | {
-    full_name: string;
-    phone: string;
-    location: string;
-    avatar_url: string;
-    profession: string;
-    skills: string;
-    experience_years: string;
-    hourly_rate: string;
-    working_hours: string;
-    bio: string;
-    is_available: boolean;
-  }>(null);
-
-  const state =
-    form ??
-    ({
-      full_name: profile?.full_name ?? "",
-      phone: profile?.phone ?? "",
-      location: profile?.location ?? "",
-      avatar_url: profile?.avatar_url ?? "",
-      profession: (wp?.profession || wp?.headline || "") as string,
-      skills: ((wp?.skills as string[] | null) ?? []).join(", "),
-      experience_years: String(wp?.experience_years ?? ""),
-      hourly_rate: String(wp?.hourly_rate ?? ""),
-      working_hours: wp?.working_hours ?? "",
-      bio: profile?.bio ?? "",
-      is_available: wp?.is_available ?? true,
-    } as const);
-
-  const set = (patch: Partial<typeof state>) => setForm({ ...state, ...patch });
-
-  const save = useMutation({
-    mutationFn: async () => {
-      const skills = state.skills
-        .split(",")
-        .map((s) => s.trim())
-        .filter(Boolean)
-        .slice(0, 20);
-
-      const { error: pErr } = await supabase
-        .from("profiles")
-        .update({
-          full_name: state.full_name.trim(),
-          phone: state.phone.trim() || null,
-          location: state.location.trim() || null,
-          avatar_url: state.avatar_url || null,
-          bio: state.bio.trim() || null,
-        })
-        .eq("id", userId);
-      if (pErr) throw pErr;
-
-      const payload = {
-        user_id: userId,
-        profession: state.profession.trim(),
-        headline: state.profession.trim(),
-        skills,
-        experience_years: Number(state.experience_years) || 0,
-        hourly_rate: Number(state.hourly_rate) || 0,
-        working_hours: state.working_hours.trim() || null,
-        service_area: state.location.trim() || null,
-        is_available: state.is_available,
-      };
-
-      const { error: wErr } = wp
-        ? await supabase.from("worker_profiles").update(payload).eq("id", wp.id)
-        : await supabase.from("worker_profiles").insert(payload);
-      if (wErr) throw wErr;
-    },
-    onSuccess: () => {
-      toast.success("Profile saved — customers can see it now.");
-      qc.invalidateQueries({ queryKey: ["my-worker-profile", userId] });
-      qc.invalidateQueries({ queryKey: ["workers"] });
-      qc.invalidateQueries({ queryKey: ["session-user"] });
-    },
-    onError: (e: Error) => toast.error(e.message),
-  });
-
-  const filled = [
-    state.full_name,
-    state.phone,
-    state.location,
-    state.avatar_url,
-    state.profession,
-    state.skills,
-    state.working_hours,
-  ].filter((v) => String(v).trim().length > 0).length;
-  const completion = Math.round((filled / 7) * 100);
-
-  if (isLoading) {
-    return (
-      <div className="flex min-h-[60vh] items-center justify-center">
-        <Loader2 className="text-muted-foreground size-5 animate-spin" />
-      </div>
-    );
-  }
-
-  return (
-    <div className="mx-auto w-full max-w-3xl px-1 py-2">
-      <h1 className="text-foreground text-2xl font-bold tracking-tight sm:text-3xl">
-        Your professional profile
-      </h1>
-      <p className="text-muted-foreground mt-1.5 text-sm">
-        Everything you save here is what customers see when they search.
-      </p>
-
-      <div className="bg-card mt-6 rounded-3xl border p-5">
-        <div className="flex items-center justify-between text-sm">
-          <span className="font-medium">Profile completion</span>
-          <span className="text-muted-foreground">{completion}%</span>
-        </div>
-        <div className="bg-muted mt-3 h-2 overflow-hidden rounded-full">
-          <motion.div
-            className="bg-primary h-full rounded-full"
-            initial={{ width: 0 }}
-            animate={{ width: `${completion}%` }}
-            transition={{ duration: 0.5 }}
-          />
-        </div>
-      </div>
-
-      <form
-        className="mt-6 space-y-4"
-        onSubmit={(e) => {
-          e.preventDefault();
-          save.mutate();
-        }}
-      >
-        <div className="bg-card flex items-center gap-4 rounded-3xl border p-5">
-          <div className="bg-primary-soft text-primary flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl text-xs">
-            {state.avatar_url ? (
-              <img src={state.avatar_url} alt="" className="size-full object-cover" />
-            ) : (
-              "Photo"
-            )}
-          </div>
-          <div className="min-w-0 flex-1">
-            <Label htmlFor="avatar" className="text-sm">
-              Profile photo
-            </Label>
-            <input
-              id="avatar"
-              type="file"
-              accept="image/*"
-              className="text-muted-foreground mt-1.5 block w-full text-xs"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (!file) return;
-                if (file.size > 400 * 1024) {
-                  toast.error("Image must be smaller than 400KB");
-                  return;
-                }
-                const reader = new FileReader();
-                reader.onload = () => set({ avatar_url: String(reader.result) });
-                reader.readAsDataURL(file);
-              }}
-            />
-          </div>
-        </div>
-
-        <FloatingInput
-          label="Full name"
-          value={state.full_name}
-          onChange={(e) => set({ full_name: e.target.value })}
-        />
-        <div className="grid gap-4 sm:grid-cols-2">
-          <FloatingInput
-            label="Phone"
-            value={state.phone}
-            onChange={(e) => set({ phone: e.target.value })}
-          />
-          <FloatingInput
-            label="Location / service area"
-            value={state.location}
-            onChange={(e) => set({ location: e.target.value })}
-          />
-        </div>
-        <FloatingInput
-          label="Profession (e.g. Electrician)"
-          value={state.profession}
-          onChange={(e) => set({ profession: e.target.value })}
-        />
-        <FloatingInput
-          label="Skills (comma separated)"
-          value={state.skills}
-          onChange={(e) => set({ skills: e.target.value })}
-        />
-        <div className="grid gap-4 sm:grid-cols-2">
-          <FloatingInput
-            label="Years of experience"
-            type="number"
-            min={0}
-            max={70}
-            value={state.experience_years}
-            onChange={(e) => set({ experience_years: e.target.value })}
-          />
-          <FloatingInput
-            label="Hourly rate (₹)"
-            type="number"
-            min={0}
-            value={state.hourly_rate}
-            onChange={(e) => set({ hourly_rate: e.target.value })}
-          />
-        </div>
-        <FloatingInput
-          label="Working hours (e.g. Mon–Sat, 9am–7pm)"
-          value={state.working_hours}
-          onChange={(e) => set({ working_hours: e.target.value })}
-        />
-
-        <div className="space-y-1.5">
-          <Label htmlFor="bio">About your work</Label>
-          <Textarea
-            id="bio"
-            rows={4}
-            className="rounded-2xl"
-            value={state.bio}
-            onChange={(e) => set({ bio: e.target.value })}
-          />
-        </div>
-
-        <div className="bg-card flex items-center justify-between rounded-3xl border p-5">
-          <div>
-            <p className="text-sm font-medium">Available for new jobs</p>
-            <p className="text-muted-foreground text-xs">
-              Turn off when you are fully booked — customers see this instantly.
-            </p>
-          </div>
-          <Switch
-            checked={state.is_available}
-            onCheckedChange={(v) => set({ is_available: v })}
-          />
-        </div>
-
-        <Button
-          type="submit"
-          size="lg"
-          className="w-full rounded-2xl"
-          disabled={save.isPending}
-        >
-          {save.isPending && <Loader2 className="size-4 animate-spin" />}
-          Save profile
-        </Button>
-      </form>
-    </div>
-  );
-}
+export { toast };
