@@ -69,7 +69,7 @@ function DashboardPage() {
   return session.role === "worker" ? (
     <WorkerHome session={session} />
   ) : (
-    <CustomerDashboard name={session.profile?.full_name ?? ""} />
+    <CustomerDashboard session={session} />
   );
 }
 
