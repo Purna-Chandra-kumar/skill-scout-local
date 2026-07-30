@@ -19,6 +19,7 @@ export type PublicWorker = {
   is_verified: boolean;
   location: string | null;
   working_hours: string | null;
+  created_at: string;
 };
 
 /** Every worker profile saved by a worker, joined with their public profile. */
@@ -31,7 +32,7 @@ export function useWorkers() {
       const { data, error } = await supabase
         .from("worker_profiles")
         .select(
-          "id, user_id, profession, headline, skills, experience_years, hourly_rate, rating, reviews_count, jobs_completed, is_available, is_verified, service_area, working_hours",
+          "id, user_id, profession, headline, skills, experience_years, hourly_rate, rating, reviews_count, jobs_completed, is_available, is_verified, service_area, working_hours, created_at",
         )
         .order("rating", { ascending: false });
       if (error) throw error;
@@ -63,6 +64,7 @@ export function useWorkers() {
           is_verified: Boolean(w.is_verified),
           location: p?.location ?? w.service_area ?? null,
           working_hours: w.working_hours ?? null,
+          created_at: w.created_at,
         };
       });
     },
