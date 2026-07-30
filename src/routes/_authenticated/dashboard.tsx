@@ -1,17 +1,14 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { motion } from "framer-motion";
 import {
   BadgeCheck,
-  Briefcase,
   CalendarCheck,
   CalendarDays,
   CheckCircle2,
   Clock,
   IndianRupee,
   Loader2,
-  MapPin,
   MessageSquare,
-  Phone,
   Search,
   Star,
 } from "lucide-react";
@@ -25,21 +22,20 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { WorkerCard } from "@/components/customer/worker-card";
 import { EmptyState, SectionHeader, StatCard, StatusBadge } from "@/components/dashboard/stat-card";
 import { WorkerProfileForm } from "@/components/worker/worker-profile-form";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
+import { useCustomerBookings } from "@/lib/customer-data";
 import {
   isWorkerProfileComplete,
   useMyWorkerProfile,
   useSession,
   type SessionData,
 } from "@/lib/session";
-import { cn } from "@/lib/utils";
-import { filterWorkers, useWorkers, type PublicWorker } from "@/lib/workers";
+import { useWorkers, type PublicWorker } from "@/lib/workers";
 import { useMyMessages, useWorkerBookings, useWorkerReviews } from "@/lib/worker-data";
+
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
   head: () => ({
