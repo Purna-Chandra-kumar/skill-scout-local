@@ -300,25 +300,62 @@ function WorkerAnalytics({
 
 /* ------------------------- customer ------------------------- */
 
-function CustomerDashboard({ name }: { name: string }) {
-  const { data: workers = [], isLoading } = useWorkers();
-  const [q, setQ] = useState("");
-  const [loc, setLoc] = useState("");
-  const [availableOnly, setAvailableOnly] = useState(false);
+const CATEGORIES = [
+  "Electrician",
+  "Plumber",
+  "Carpenter",
+  "AC Service",
+  "Painter",
+  "Cleaner",
+  "Mechanic",
+  "Tutor",
+];
 
-  const results = useMemo(() => {
-    const base = filterWorkers(workers, q, loc);
-    return availableOnly ? base.filter((w) => w.is_available) : base;
-  }, [workers, q, loc, availableOnly]);
+function CustomerDashboard({ session }: { session: SessionData }) {
+  const navigate = useNavigate();
+  const { data: workers = [], isLoading } = useWorkers();
+  const { data: bookings = [] } = useCustomerBookings(session.userId);
+  const [q, setQ] = useState("");
+
+  const city = (session.profile?.location ?? "").trim().toLowerCase();
+
+  const nearby = useMemo(
+    () =>
+      city
+        ? workers.filter((w) => (w.location ?? "").toLowerCase().includes(city)).slice(0, 3)
+        : workers.slice(0, 3),
+    [workers, city],
+  );
+  const topRated = useMemo(
+    () => [...workers].sort((a, b) => b.rating - a.rating).slice(0, 3),
+    [workers],
+  );
+  const recent = useMemo(
+    () =>
+      [...workers]
+        .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
+        .slice(0, 3),
+    [workers],
+  );
+
+  const active = bookings.filter(
+    (b) => b.status === "pending" || b.status === "accepted" || b.status === "in_progress",
+  ).length;
+
+  function goSearch() {
+    void navigate({ to: "/find-workers" });
+  }
 
   return (
-    <div className="mx-auto w-full max-w-6xl px-1 py-2">
-      <h1 className="text-foreground text-2xl font-bold tracking-tight sm:text-3xl">
-        {name ? `Hi ${name.split(" ")[0]},` : "Hi,"} find a professional
-      </h1>
-      <p className="text-muted-foreground mt-1.5 text-sm">
-        Search verified workers by skill, profession or location.
-      </p>
+    <div className="mx-auto w-full max-w-6xl">
+      <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
+        <h1 className="text-foreground text-2xl font-bold tracking-tight sm:text-3xl">
+          Welcome back{session.profile?.full_name ? `, ${session.profile.full_name.split(" ")[0]}` : ""} 👋
+        </h1>
+        <p className="text-muted-foreground mt-1.5 text-sm">
+          Book trusted local professionals in {session.profile?.location || "your area"}.
+        </p>
+      </motion.div>
 
       <div className="bg-card shadow-soft mt-6 flex flex-col gap-2 rounded-3xl border p-2 sm:flex-row sm:items-center sm:rounded-full">
         <div className="flex flex-1 items-center gap-3 px-4 py-3">
@@ -326,163 +363,94 @@ function CustomerDashboard({ name }: { name: string }) {
           <input
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            aria-label="Search professionals"
-            placeholder="Electrician, plumber, name or skill"
+            onKeyDown={(e) => e.key === "Enter" && goSearch()}
+            aria-label="Quick search"
+            placeholder="What do you need help with today?"
             className="text-foreground placeholder:text-muted-foreground w-full bg-transparent text-sm outline-none"
           />
         </div>
-        <span className="bg-border hidden h-8 w-px sm:block" />
-        <div className="flex flex-1 items-center gap-3 px-4 py-3 sm:max-w-56">
-          <MapPin className="text-muted-foreground size-4.5 shrink-0" />
-          <input
-            value={loc}
-            onChange={(e) => setLoc(e.target.value)}
-            aria-label="Location"
-            placeholder="Location"
-            className="text-foreground placeholder:text-muted-foreground w-full bg-transparent text-sm outline-none"
-          />
-        </div>
+        <Button className="rounded-full sm:mr-1" onClick={goSearch}>
+          Find workers
+        </Button>
       </div>
 
-      <div className="mt-4 flex items-center gap-3">
-        <Switch id="avail" checked={availableOnly} onCheckedChange={setAvailableOnly} />
-        <Label htmlFor="avail" className="text-muted-foreground text-sm">
-          Available now only
-        </Label>
-        <span className="text-muted-foreground ml-auto text-sm">
-          {isLoading
-            ? "Loading…"
-            : `${results.length} professional${results.length === 1 ? "" : "s"}`}
-        </span>
+      <div className="mt-6 grid gap-4 sm:grid-cols-3">
+        <StatCard label="Active bookings" value={active} icon={CalendarCheck} />
+        <StatCard label="Total bookings" value={bookings.length} icon={CalendarDays} index={1} />
+        <StatCard
+          label="Professionals available"
+          value={workers.filter((w) => w.is_available).length}
+          icon={BadgeCheck}
+          tone="accent"
+          index={2}
+        />
       </div>
+
+      <section className="mt-8">
+        <h2 className="text-sm font-semibold">Popular categories</h2>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {CATEGORIES.map((c) => (
+            <button
+              key={c}
+              onClick={goSearch}
+              className="bg-card hover:border-primary hover:text-primary rounded-full border px-4 py-2 text-xs font-semibold transition"
+            >
+              {c}
+            </button>
+          ))}
+        </div>
+      </section>
 
       {isLoading ? (
         <div className="flex justify-center py-20">
           <Loader2 className="text-muted-foreground size-5 animate-spin" />
         </div>
-      ) : results.length === 0 ? (
+      ) : workers.length === 0 ? (
         <div className="mt-8">
           <EmptyState
-            title="No professionals match your search yet"
-            description="Try a different skill or clear the location filter."
+            title="No professionals listed yet"
+            description="Verified workers will appear here as soon as they join."
           />
         </div>
       ) : (
-        <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {results.map((w, i) => (
-            <WorkerCard key={w.id} worker={w} index={i} />
-          ))}
-        </div>
+        <>
+          <WorkerRow
+            title={city ? `Workers near ${session.profile?.location}` : "Nearby workers"}
+            workers={nearby}
+            session={session}
+          />
+          <WorkerRow title="Top rated workers" workers={topRated} session={session} />
+          <WorkerRow title="Recently joined" workers={recent} session={session} />
+        </>
       )}
     </div>
   );
 }
 
-function WorkerCard({ worker, index }: { worker: PublicWorker; index: number }) {
-  const initials = worker.full_name
-    .split(" ")
-    .map((p) => p[0])
-    .slice(0, 2)
-    .join("")
-    .toUpperCase();
-
+function WorkerRow({
+  title,
+  workers,
+  session,
+}: {
+  title: string;
+  workers: PublicWorker[];
+  session: SessionData;
+}) {
+  if (!workers.length) return null;
   return (
-    <motion.article
-      initial={{ opacity: 0, y: 12 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.3, delay: Math.min(index, 8) * 0.03 }}
-      className="card-lift bg-card flex flex-col rounded-3xl border p-5"
-    >
-      <div className="flex items-start gap-3.5">
-        <div className="bg-primary-soft text-primary flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl text-sm font-semibold">
-          {worker.avatar_url ? (
-            <img src={worker.avatar_url} alt={worker.full_name} className="size-full object-cover" />
-          ) : (
-            initials || "SL"
-          )}
-        </div>
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5">
-            <h3 className="text-foreground truncate text-sm font-semibold">{worker.full_name}</h3>
-            {worker.is_verified && <BadgeCheck className="text-accent size-4 shrink-0" />}
-          </div>
-          <p className="text-muted-foreground truncate text-xs">{worker.profession}</p>
-          <div className="mt-1.5 flex items-center gap-1 text-xs">
-            <Star className="fill-warning text-warning size-3.5" />
-            <span className="text-foreground font-medium">{worker.rating.toFixed(1)}</span>
-            <span className="text-muted-foreground">({worker.reviews_count})</span>
-          </div>
-        </div>
+    <section className="mt-8">
+      <div className="mb-3 flex items-center justify-between">
+        <h2 className="text-sm font-semibold">{title}</h2>
+        <Link to="/find-workers" className="text-primary text-xs font-semibold hover:underline">
+          View all
+        </Link>
       </div>
-
-      {worker.skills.length > 0 && (
-        <div className="mt-4 flex flex-wrap gap-1.5">
-          {worker.skills.slice(0, 4).map((s) => (
-            <Badge key={s} variant="secondary" className="rounded-full font-normal">
-              {s}
-            </Badge>
-          ))}
-        </div>
-      )}
-
-      <dl className="text-muted-foreground mt-4 space-y-1.5 text-xs">
-        <div className="flex items-center gap-2">
-          <Briefcase className="size-3.5 shrink-0" />
-          <span>
-            {worker.experience_years} yr{worker.experience_years === 1 ? "" : "s"} experience
-            {worker.hourly_rate > 0 && ` · ₹${worker.hourly_rate}/hr`}
-          </span>
-        </div>
-        <div className="flex items-center gap-2">
-          <MapPin className="size-3.5 shrink-0" />
-          <span className="truncate">{worker.location ?? "Location not set"}</span>
-        </div>
-        <div className="flex items-center gap-2">
-          <Clock className="size-3.5 shrink-0" />
-          <span className="truncate">{worker.working_hours ?? "Hours not set"}</span>
-        </div>
-        <div className="flex items-center gap-2">
-          <Phone className="size-3.5 shrink-0" />
-          <span>{worker.phone ?? "Phone not shared"}</span>
-        </div>
-      </dl>
-
-      <div className="mt-4 flex items-center gap-2">
-        <span
-          className={cn(
-            "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium",
-            worker.is_available ? "bg-primary-soft text-primary" : "bg-muted text-muted-foreground",
-          )}
-        >
-          <span
-            className={cn(
-              "size-1.5 rounded-full",
-              worker.is_available ? "bg-primary" : "bg-muted-foreground",
-            )}
-          />
-          {worker.is_available ? "Available now" : "Unavailable"}
-        </span>
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {workers.map((w, i) => (
+          <WorkerCard key={w.id} worker={w} session={session} index={i} />
+        ))}
       </div>
-
-      <div className="mt-4 flex gap-2">
-        <Button
-          size="sm"
-          className="flex-1 rounded-full"
-          disabled={!worker.phone}
-          onClick={() => {
-            if (worker.phone) window.location.href = `tel:${worker.phone}`;
-          }}
-        >
-          <Phone className="size-3.5" />
-          Contact
-        </Button>
-        <Button size="sm" variant="outline" className="flex-1 rounded-full" asChild>
-          <Link to="/messages">
-            <MessageSquare className="size-3.5" />
-            Chat
-          </Link>
-        </Button>
-      </div>
-    </motion.article>
+    </section>
   );
 }
+
