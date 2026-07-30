@@ -24,6 +24,7 @@ export type Database = {
           price: number
           scheduled_at: string | null
           service_id: string | null
+          service_title: string
           skill_id: string | null
           status: Database["public"]["Enums"]["booking_status"]
           updated_at: string
@@ -39,6 +40,7 @@ export type Database = {
           price?: number
           scheduled_at?: string | null
           service_id?: string | null
+          service_title?: string
           skill_id?: string | null
           status?: Database["public"]["Enums"]["booking_status"]
           updated_at?: string
@@ -54,6 +56,7 @@ export type Database = {
           price?: number
           scheduled_at?: string | null
           service_id?: string | null
+          service_title?: string
           skill_id?: string | null
           status?: Database["public"]["Enums"]["booking_status"]
           updated_at?: string
