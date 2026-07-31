@@ -1,5 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Star } from "lucide-react";
+import { useState } from "react";
+
+import { ReviewDialog } from "@/components/customer/review-dialog";
+import { Button } from "@/components/ui/button";
+import { useCustomerBookings, type CustomerBooking } from "@/lib/customer-data";
 
 import { EmptyState, SectionHeader } from "@/components/dashboard/stat-card";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -110,6 +115,83 @@ function ReviewsPage() {
             </div>
           ))}
         </div>
+      )}
+    </div>
+  );
+}
+
+/** Customer side: pending ratings for paid jobs plus reviews already written. */
+function CustomerReviews() {
+  const { data: session } = useSession();
+  const { data: bookings = [], isLoading } = useCustomerBookings(session?.userId);
+  const [reviewFor, setReviewFor] = useState<CustomerBooking | null>(null);
+
+  const pending = bookings.filter((b) => b.payment_status === "paid" && !b.reviewed);
+  const done = bookings.filter((b) => b.reviewed);
+  const customerName = session?.profile?.full_name?.trim() || "A customer";
+
+  return (
+    <div className="mx-auto max-w-4xl">
+      <SectionHeader
+        title="Reviews"
+        description="Rate the pros you hire once a job is completed and paid."
+      />
+
+      {isLoading ? (
+        <div className="bg-muted h-28 animate-pulse rounded-3xl" />
+      ) : pending.length === 0 && done.length === 0 ? (
+        <EmptyState
+          title="Nothing to review yet"
+          description="After you pay for a completed booking you can rate the professional here."
+        />
+      ) : (
+        <div className="space-y-6">
+          {pending.length > 0 && (
+            <div className="space-y-3">
+              <p className="text-sm font-semibold">Waiting for your rating</p>
+              {pending.map((b) => (
+                <div
+                  key={b.id}
+                  className="bg-card flex flex-wrap items-center justify-between gap-3 rounded-3xl border p-5"
+                >
+                  <div>
+                    <p className="font-semibold">{b.worker_name}</p>
+                    <p className="text-muted-foreground text-sm">
+                      {b.service} · {b.short_id}
+                    </p>
+                  </div>
+                  <Button size="sm" onClick={() => setReviewFor(b)}>
+                    Write a review
+                  </Button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {done.length > 0 && (
+            <div className="space-y-3">
+              <p className="text-sm font-semibold">Your reviews</p>
+              {done.map((b) => (
+                <div key={b.id} className="bg-card rounded-3xl border p-5">
+                  <p className="font-semibold">{b.worker_name}</p>
+                  <p className="text-muted-foreground text-sm">
+                    {b.service} · reviewed
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {reviewFor && session && (
+        <ReviewDialog
+          booking={reviewFor}
+          customerId={session.userId}
+          customerName={customerName}
+          open
+          onOpenChange={(v) => !v && setReviewFor(null)}
+        />
       )}
     </div>
   );
