@@ -66,25 +66,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { data: notifications = [] } = useNotifications(userId);
   const unread = notifications.filter((n) => !n.is_read).length;
 
-  // Live notifications: new bookings, messages and reviews land instantly.
-  useEffect(() => {
-    if (!userId) return;
-    const channel = supabase
-      .channel(`notify-${userId}`)
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "notifications", filter: `user_id=eq.${userId}` },
-        () => {
-          void queryClient.invalidateQueries({ queryKey: ["notifications", userId] });
-          void queryClient.invalidateQueries({ queryKey: ["worker-bookings"] });
-          void queryClient.invalidateQueries({ queryKey: ["customer-bookings"] });
-        },
-      )
-      .subscribe();
-    return () => {
-      void supabase.removeChannel(channel);
-    };
-  }, [userId, queryClient]);
+  // One shared realtime channel keeps both dashboards in sync automatically.
+  useRealtimeSync(userId);
+
 
   async function signOut() {
     await queryClient.cancelQueries();
