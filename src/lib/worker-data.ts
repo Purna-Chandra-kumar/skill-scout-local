@@ -275,3 +275,4 @@ export async function updateBookingStatus(input: {
           : input.service,
     type: "booking",
   });
+}
