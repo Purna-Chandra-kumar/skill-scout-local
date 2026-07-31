@@ -8,6 +8,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
+import { useChatPartners } from "@/lib/customer-data";
 import { useSession } from "@/lib/session";
 import { useMyMessages, useProfilesByIds, type ChatMessageRow } from "@/lib/worker-data";
 import { cn } from "@/lib/utils";
@@ -133,7 +134,7 @@ function MessagesPage() {
           <div className="overflow-y-auto border-b md:border-r md:border-b-0">
             {threads.map((t) => {
               const p = profileById.get(t.partnerId);
-              const name = p?.full_name?.trim() || "User";
+              const name = p?.full_name?.trim() || partnerById.get(t.partnerId)?.name || "User";
               return (
                 <button
                   key={t.partnerId}
@@ -151,7 +152,7 @@ function MessagesPage() {
                   </Avatar>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-semibold">{name}</p>
-                    <p className="text-muted-foreground truncate text-xs">{t.last.message}</p>
+                    <p className="text-muted-foreground truncate text-xs">{t.last?.message ?? partnerById.get(t.partnerId)?.subtitle ?? "Say hello"}</p>
                   </div>
                   {t.unread > 0 && (
                     <span className="bg-primary text-primary-foreground flex size-5 items-center justify-center rounded-full text-[10px] font-bold">
