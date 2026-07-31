@@ -9,7 +9,6 @@ import { useCustomerBookings, type CustomerBooking } from "@/lib/customer-data";
 import { useMyWorkerProfile, useSession } from "@/lib/session";
 import { useWorkerBookings, useWorkerPayments } from "@/lib/worker-data";
 
-
 export const Route = createFileRoute("/_authenticated/payments")({
   head: () => ({
     meta: [
@@ -66,7 +65,13 @@ function CustomerPayments() {
           index={1}
           tone="warning"
         />
-        <StatCard label="Transactions" value={paid.length} icon={CreditCard} index={2} tone="muted" />
+        <StatCard
+          label="Transactions"
+          value={paid.length}
+          icon={CreditCard}
+          index={2}
+          tone="muted"
+        />
       </div>
 
       {due.length > 0 && (
@@ -197,9 +202,27 @@ function WorkerPayments() {
 
       <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard label="Total earned" value={`₹${total.toLocaleString()}`} icon={IndianRupee} />
-        <StatCard label="This month" value={`₹${thisMonth.toLocaleString()}`} icon={TrendingUp} index={1} tone="accent" />
-        <StatCard label="Pending" value={`₹${pending.toLocaleString()}`} icon={Wallet} index={2} tone="warning" />
-        <StatCard label="Transactions" value={rows.length} icon={CreditCard} index={3} tone="muted" />
+        <StatCard
+          label="This month"
+          value={`₹${thisMonth.toLocaleString()}`}
+          icon={TrendingUp}
+          index={1}
+          tone="accent"
+        />
+        <StatCard
+          label="Pending"
+          value={`₹${pending.toLocaleString()}`}
+          icon={Wallet}
+          index={2}
+          tone="warning"
+        />
+        <StatCard
+          label="Transactions"
+          value={rows.length}
+          icon={CreditCard}
+          index={3}
+          tone="muted"
+        />
       </div>
 
       <div className="bg-card mb-6 rounded-3xl border p-6">

@@ -36,7 +36,6 @@ import {
 import { useWorkers, type PublicWorker } from "@/lib/workers";
 import { useMyMessages, useWorkerBookings, useWorkerReviews } from "@/lib/worker-data";
 
-
 export const Route = createFileRoute("/_authenticated/dashboard")({
   head: () => ({
     meta: [
@@ -193,7 +192,13 @@ function WorkerAnalytics({
           tone="accent"
           index={2}
         />
-        <StatCard label="Pending jobs" value={stats.pending} icon={Clock} tone="warning" index={3} />
+        <StatCard
+          label="Pending jobs"
+          value={stats.pending}
+          icon={Clock}
+          tone="warning"
+          index={3}
+        />
         <StatCard
           label="Monthly earnings"
           value={`₹${stats.monthlyEarnings.toLocaleString("en-IN")}`}
@@ -238,7 +243,11 @@ function WorkerAnalytics({
                     <stop offset="100%" stopColor="var(--color-primary)" stopOpacity={0} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="var(--color-border)" vertical={false} />
+                <CartesianGrid
+                  strokeDasharray="3 3"
+                  stroke="var(--color-border)"
+                  vertical={false}
+                />
                 <XAxis dataKey="month" tickLine={false} axisLine={false} fontSize={12} />
                 <YAxis tickLine={false} axisLine={false} fontSize={12} />
                 <ReTooltip
@@ -346,7 +355,8 @@ function CustomerDashboard({ session }: { session: SessionData }) {
     <div className="mx-auto w-full max-w-6xl">
       <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
         <h1 className="text-foreground text-2xl font-bold tracking-tight sm:text-3xl">
-          Welcome back{session.profile?.full_name ? `, ${session.profile.full_name.split(" ")[0]}` : ""} 👋
+          Welcome back
+          {session.profile?.full_name ? `, ${session.profile.full_name.split(" ")[0]}` : ""} 👋
         </h1>
         <p className="text-muted-foreground mt-1.5 text-sm">
           Book trusted local professionals in {session.profile?.location || "your area"}.
@@ -449,4 +459,3 @@ function WorkerRow({
     </section>
   );
 }
-

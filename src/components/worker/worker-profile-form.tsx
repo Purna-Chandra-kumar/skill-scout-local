@@ -61,8 +61,7 @@ export function WorkerProfileForm({
     state.bio,
   ];
   const completion = Math.round(
-    (completionChecks.filter((v) => String(v).trim().length > 0).length /
-      completionChecks.length) *
+    (completionChecks.filter((v) => String(v).trim().length > 0).length / completionChecks.length) *
       100,
   );
 

@@ -50,10 +50,8 @@ function MessagesPage() {
     if (!userId) return;
     const channel = supabase
       .channel(`chat-${userId}`)
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "chat_messages" },
-        () => queryClient.invalidateQueries({ queryKey: ["my-messages", userId] }),
+      .on("postgres_changes", { event: "*", schema: "public", table: "chat_messages" }, () =>
+        queryClient.invalidateQueries({ queryKey: ["my-messages", userId] }),
       )
       .subscribe();
     return () => {
@@ -69,7 +67,10 @@ function MessagesPage() {
   const allowed = useMemo(() => new Set(partners.map((p) => p.userId)), [partners]);
 
   const threads = useMemo(() => {
-    const map = new Map<string, { partnerId: string; last: ChatMessageRow | null; unread: number }>();
+    const map = new Map<
+      string,
+      { partnerId: string; last: ChatMessageRow | null; unread: number }
+    >();
     for (const p of partners) map.set(p.userId, { partnerId: p.userId, last: null, unread: 0 });
     for (const m of rows) {
       const partnerId = m.sender_id === userId ? m.receiver_id : m.sender_id;
@@ -90,7 +91,6 @@ function MessagesPage() {
 
   const active = activeId ?? threads[0]?.partnerId ?? null;
   const thread = rows.filter((m) => m.sender_id === active || m.receiver_id === active);
-
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -120,7 +120,10 @@ function MessagesPage() {
 
   return (
     <div className="mx-auto max-w-6xl">
-      <SectionHeader title="Messages" description="Chat with customers and professionals in real time." />
+      <SectionHeader
+        title="Messages"
+        description="Chat with customers and professionals in real time."
+      />
 
       {isLoading ? (
         <div className="bg-muted h-[520px] animate-pulse rounded-3xl" />
@@ -152,7 +155,9 @@ function MessagesPage() {
                   </Avatar>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-semibold">{name}</p>
-                    <p className="text-muted-foreground truncate text-xs">{t.last?.message ?? partnerById.get(t.partnerId)?.subtitle ?? "Say hello"}</p>
+                    <p className="text-muted-foreground truncate text-xs">
+                      {t.last?.message ?? partnerById.get(t.partnerId)?.subtitle ?? "Say hello"}
+                    </p>
                   </div>
                   {t.unread > 0 && (
                     <span className="bg-primary text-primary-foreground flex size-5 items-center justify-center rounded-full text-[10px] font-bold">
@@ -194,9 +199,7 @@ function MessagesPage() {
                   </div>
                 );
               })}
-              {typing && (
-                <p className="text-muted-foreground text-xs italic">You are typing…</p>
-              )}
+              {typing && <p className="text-muted-foreground text-xs italic">You are typing…</p>}
               <div ref={bottomRef} />
             </div>
 

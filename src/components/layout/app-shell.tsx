@@ -70,7 +70,6 @@ export function AppShell({ children }: { children: ReactNode }) {
   // One shared realtime channel keeps both dashboards in sync automatically.
   useRealtimeSync(userId);
 
-
   async function signOut() {
     await queryClient.cancelQueries();
     queryClient.clear();
@@ -119,9 +118,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <DropdownMenuLabel>Notifications</DropdownMenuLabel>
                 <DropdownMenuSeparator />
                 {notifications.length === 0 ? (
-                  <p className="text-muted-foreground p-4 text-center text-xs">
-                    Nothing here yet.
-                  </p>
+                  <p className="text-muted-foreground p-4 text-center text-xs">Nothing here yet.</p>
                 ) : (
                   notifications.map((n) => (
                     <div key={n.id} className="border-b px-3 py-2.5 last:border-0">

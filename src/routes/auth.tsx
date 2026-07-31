@@ -123,7 +123,6 @@ function AuthPage() {
     );
   }
 
-
   return (
     <div className="bg-background flex min-h-screen flex-col">
       <header className="flex h-18 items-center px-5 sm:px-8">
@@ -186,7 +185,6 @@ function AuthPage() {
             >
               {mode === "login" ? (
                 <LoginForm role={role} />
-
               ) : (
                 <RegisterForm
                   role={role}
@@ -198,7 +196,6 @@ function AuthPage() {
               )}
             </motion.div>
           </AnimatePresence>
-
 
           <p className="text-muted-foreground mt-7 text-center text-sm">
             {mode === "login" ? "Don't have an account?" : "Already have an account?"}{" "}
@@ -253,7 +250,9 @@ function LoginForm({ role }: { role: Role }) {
             .select("id")
             .eq("email", email)
             .maybeSingle();
-          toast.error(existing ? "Incorrect password." : "Email not found. Create an account first.");
+          toast.error(
+            existing ? "Incorrect password." : "Email not found. Create an account first.",
+          );
           return;
         }
 
@@ -285,10 +284,14 @@ function LoginForm({ role }: { role: Role }) {
         toast.success(accountRole === "worker" ? "Welcome back, professional!" : "Signed in");
         await navigate({ to: "/dashboard", replace: true });
       })}
-
-
     >
-      <FloatingInput label="Email" type="email" autoComplete="email" error={errors.email?.message} {...register("email")} />
+      <FloatingInput
+        label="Email"
+        type="email"
+        autoComplete="email"
+        error={errors.email?.message}
+        {...register("email")}
+      />
 
       <FloatingInput
         label="Password"
@@ -379,14 +382,33 @@ function RegisterForm({ role, onDone }: { role: Role; onDone: (email: string) =>
         toast.success(`Verification email sent to ${email}. Verify it, then sign in as a ${role}.`);
         onDone(email);
       })}
-
     >
-      <FloatingInput label="Full name" autoComplete="name" error={errors.fullName?.message} {...register("fullName")} />
-      <FloatingInput label="Email" type="email" autoComplete="email" error={errors.email?.message} {...register("email")} />
+      <FloatingInput
+        label="Full name"
+        autoComplete="name"
+        error={errors.fullName?.message}
+        {...register("fullName")}
+      />
+      <FloatingInput
+        label="Email"
+        type="email"
+        autoComplete="email"
+        error={errors.email?.message}
+        {...register("email")}
+      />
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <FloatingInput label="Phone" autoComplete="tel" error={errors.phone?.message} {...register("phone")} />
-        <FloatingInput label="Location" error={errors.location?.message} {...register("location")} />
+        <FloatingInput
+          label="Phone"
+          autoComplete="tel"
+          error={errors.phone?.message}
+          {...register("phone")}
+        />
+        <FloatingInput
+          label="Location"
+          error={errors.location?.message}
+          {...register("location")}
+        />
       </div>
 
       <FloatingInput

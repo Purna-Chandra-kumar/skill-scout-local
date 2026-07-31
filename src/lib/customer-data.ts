@@ -69,7 +69,8 @@ export function useCustomerBookings(customerId?: string) {
       const paymentByBooking = new Map<string, NonNullable<typeof paymentsRes.data>[number]>();
       for (const p of paymentsRes.data ?? []) {
         const cur = paymentByBooking.get(p.booking_id);
-        if (!cur || (cur.status !== "paid" && p.status === "paid")) paymentByBooking.set(p.booking_id, p);
+        if (!cur || (cur.status !== "paid" && p.status === "paid"))
+          paymentByBooking.set(p.booking_id, p);
       }
       const reviewed = new Set((reviewsRes.data ?? []).map((r) => r.booking_id));
 

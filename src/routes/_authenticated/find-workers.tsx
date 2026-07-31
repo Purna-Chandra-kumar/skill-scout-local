@@ -111,7 +111,9 @@ function FindWorkersPage() {
           ))}
         </div>
         <span className="text-muted-foreground ml-auto text-sm">
-          {isLoading ? "Loading…" : `${results.length} professional${results.length === 1 ? "" : "s"}`}
+          {isLoading
+            ? "Loading…"
+            : `${results.length} professional${results.length === 1 ? "" : "s"}`}
         </span>
       </div>
 

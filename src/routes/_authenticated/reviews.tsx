@@ -59,7 +59,6 @@ function ReviewsPage() {
 
   if (!isWorker) return <CustomerReviews />;
 
-
   return (
     <div className="mx-auto max-w-4xl">
       <SectionHeader title="Reviews" description="What customers say about your work." />
@@ -174,9 +173,7 @@ function CustomerReviews() {
               {done.map((b) => (
                 <div key={b.id} className="bg-card rounded-3xl border p-5">
                   <p className="font-semibold">{b.worker_name}</p>
-                  <p className="text-muted-foreground text-sm">
-                    {b.service} · reviewed
-                  </p>
+                  <p className="text-muted-foreground text-sm">{b.service} · reviewed</p>
                 </div>
               ))}
             </div>

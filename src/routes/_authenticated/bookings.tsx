@@ -9,11 +9,7 @@ import { EmptyState, SectionHeader, StatusBadge } from "@/components/dashboard/s
 import { Button } from "@/components/ui/button";
 import { useCustomerBookings, type CustomerBooking } from "@/lib/customer-data";
 import { useMyWorkerProfile, useSession } from "@/lib/session";
-import {
-  updateBookingStatus,
-  useWorkerBookings,
-  type BookingStatus,
-} from "@/lib/worker-data";
+import { updateBookingStatus, useWorkerBookings, type BookingStatus } from "@/lib/worker-data";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/bookings")({

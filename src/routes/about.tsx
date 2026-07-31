@@ -44,7 +44,11 @@ function About() {
     <div className="bg-background flex min-h-screen flex-col">
       <SiteNav />
       <main className="mx-auto w-full max-w-3xl flex-1 px-5 py-20 sm:px-8">
-        <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.45 }}>
+        <motion.div
+          initial={{ opacity: 0, y: 14 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.45 }}
+        >
           <h1 className="text-foreground text-4xl font-bold tracking-tight sm:text-5xl">
             About SkillLink AI
           </h1>
