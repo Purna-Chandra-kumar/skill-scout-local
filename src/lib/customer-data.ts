@@ -119,7 +119,8 @@ export function useChatPartners(userId?: string, role?: "customer" | "worker") {
         const { data: bookings } = await supabase
           .from("bookings")
           .select("customer_id")
-          .eq("worker_id", wp.id);
+          .eq("worker_id", wp.id)
+          .in("status", CHAT_STATUSES);
         const ids = [...new Set((bookings ?? []).map((b) => b.customer_id))];
         if (!ids.length) return [];
         const { data: profiles } = await supabase
@@ -137,7 +138,8 @@ export function useChatPartners(userId?: string, role?: "customer" | "worker") {
       const { data: bookings } = await supabase
         .from("bookings")
         .select("worker_id")
-        .eq("customer_id", userId!);
+        .eq("customer_id", userId!)
+        .in("status", CHAT_STATUSES);
       const workerIds = [...new Set((bookings ?? []).map((b) => b.worker_id))];
       if (!workerIds.length) return [];
       const { data: workers } = await supabase
