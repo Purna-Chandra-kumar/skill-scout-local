@@ -181,7 +181,8 @@ function AuthPage() {
               className="mt-7"
             >
               {mode === "login" ? (
-                <LoginForm />
+                <LoginForm role={role} />
+
               ) : (
                 <RegisterForm
                   role={role}
