@@ -52,20 +52,8 @@ function ReviewsPage() {
   const rows = reviews ?? [];
   const avg = rows.length ? rows.reduce((s, r) => s + r.rating, 0) / rows.length : 0;
 
-  if (!isWorker) {
-    return (
-      <div className="mx-auto max-w-4xl">
-        <SectionHeader
-          title="Reviews"
-          description="Rate the pros you hire once a job is completed."
-        />
-        <EmptyState
-          title="No reviews to write"
-          description="After a booking is completed you can rate the professional from your bookings page."
-        />
-      </div>
-    );
-  }
+  if (!isWorker) return <CustomerReviews />;
+
 
   return (
     <div className="mx-auto max-w-4xl">
