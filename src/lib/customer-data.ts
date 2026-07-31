@@ -241,14 +241,6 @@ export async function createBooking(input: NewBooking) {
     .single();
   if (error) throw error;
 
-  await supabase.from("payments").insert({
-    booking_id: data.id,
-    customer_id: input.customerId,
-    amount: input.price,
-    method: "pending",
-    status: "pending",
-  });
-
   await notify({
     userId: input.workerUserId,
     title: `New booking received from ${input.customerName}`,
