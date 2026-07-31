@@ -58,9 +58,11 @@ export function useWorkerBookings(workerProfileId?: string) {
 
       const profileById = new Map((profilesRes.data ?? []).map((p) => [p.id, p]));
       const serviceById = new Map((servicesRes.data ?? []).map((s) => [s.id, s.title]));
-      const paymentByBooking = new Map(
-        (paymentsRes.data ?? []).map((p) => [p.booking_id, p.status as string]),
-      );
+      const paymentByBooking = new Map<string, string>();
+      for (const p of paymentsRes.data ?? []) {
+        const cur = paymentByBooking.get(p.booking_id);
+        if (!cur || (cur !== "paid" && p.status === "paid")) paymentByBooking.set(p.booking_id, p.status);
+      }
 
       return bookings.map((b) => {
         const p = profileById.get(b.customer_id);
@@ -235,6 +237,43 @@ export function useProfilesByIds(ids: string[]) {
       if (error) throw error;
       return data ?? [];
     },
+  });
+}
+
+/** Worker moves a booking forward and the customer is notified straight away. */
+export async function updateBookingStatus(input: {
+  bookingId: string;
+  customerId: string;
+  workerName: string;
+  service: string;
+  next: BookingStatus;
+}) {
+  const { error } = await supabase
+    .from("bookings")
+    .update({ status: input.next })
+    .eq("id", input.bookingId);
+  if (error) throw error;
+
+  const titles: Partial<Record<BookingStatus, string>> = {
+    accepted: `${input.workerName} accepted your booking`,
+    rejected: `${input.workerName} declined your booking`,
+    in_progress: `${input.workerName} started your job`,
+    completed: `${input.workerName} marked your job as completed`,
+    cancelled: "Your booking was cancelled",
+  };
+  const title = titles[input.next];
+  if (!title) return;
+
+  await supabase.from("notifications").insert({
+    user_id: input.customerId,
+    title,
+    body:
+      input.next === "completed"
+        ? `${input.service} — you can now proceed to payment.`
+        : input.next === "accepted"
+          ? `${input.service} — messaging is now enabled.`
+          : input.service,
+    type: "booking",
   });
 }
 
