@@ -1,10 +1,14 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { CreditCard, IndianRupee, TrendingUp, Wallet } from "lucide-react";
 
+import { PayDialog } from "@/components/customer/pay-dialog";
 import { EmptyState, SectionHeader, StatCard, StatusBadge } from "@/components/dashboard/stat-card";
+import { Button } from "@/components/ui/button";
+import { useCustomerBookings, type CustomerBooking } from "@/lib/customer-data";
 import { useMyWorkerProfile, useSession } from "@/lib/session";
 import { useWorkerBookings, useWorkerPayments } from "@/lib/worker-data";
+
 
 export const Route = createFileRoute("/_authenticated/payments")({
   head: () => ({
