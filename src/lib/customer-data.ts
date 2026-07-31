@@ -3,6 +3,9 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { BookingStatus } from "@/lib/worker-data";
 
+/** Chat unlocks only once a worker has accepted the booking. */
+export const CHAT_STATUSES = ["accepted", "in_progress", "completed"] as const;
+
 export const shortId = (id: string) => `#${id.slice(0, 8).toUpperCase()}`;
 
 export type CustomerBooking = {
@@ -254,4 +257,67 @@ export async function createBooking(input: NewBooking) {
   });
 
   return data.id;
+}
+
+/** Customer settles a completed booking. Stores the payment + notifies the worker. */
+export async function payBooking(input: {
+  bookingId: string;
+  customerId: string;
+  customerName: string;
+  workerUserId: string | null;
+  amount: number;
+  method: string;
+}) {
+  const { error } = await supabase.from("payments").insert({
+    booking_id: input.bookingId,
+    customer_id: input.customerId,
+    amount: input.amount,
+    method: input.method,
+    status: "paid",
+  });
+  if (error) throw error;
+
+  if (input.workerUserId) {
+    await notify({
+      userId: input.workerUserId,
+      title: `Payment received from ${input.customerName}`,
+      body: `₹${input.amount.toLocaleString()} for booking ${shortId(input.bookingId)}`,
+      type: "payment",
+    });
+  }
+  await notify({
+    userId: input.customerId,
+    title: "Payment successful",
+    body: `₹${input.amount.toLocaleString()} paid for booking ${shortId(input.bookingId)}`,
+    type: "payment",
+  });
+}
+
+/** Customer review — only allowed after the booking is completed and paid. */
+export async function submitReview(input: {
+  bookingId: string;
+  workerId: string;
+  workerUserId: string | null;
+  customerId: string;
+  customerName: string;
+  rating: number;
+  comment: string;
+}) {
+  const { error } = await supabase.from("reviews").insert({
+    booking_id: input.bookingId,
+    worker_id: input.workerId,
+    customer_id: input.customerId,
+    rating: input.rating,
+    comment: input.comment || null,
+  });
+  if (error) throw error;
+
+  if (input.workerUserId) {
+    await notify({
+      userId: input.workerUserId,
+      title: `New ${input.rating}★ review from ${input.customerName}`,
+      body: input.comment || undefined,
+      type: "review",
+    });
+  }
 }
