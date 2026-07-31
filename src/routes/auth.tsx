@@ -214,7 +214,7 @@ function AuthPage() {
 
 /* ---------------- login ---------------- */
 
-function LoginForm() {
+function LoginForm({ role }: { role: Role }) {
   const navigate = useNavigate();
   const [showPassword, setShowPassword] = useState(false);
   const {
@@ -259,15 +259,29 @@ function LoginForm() {
           return;
         }
 
+        // Strict role gate: a worker can never sign in from the customer tab
+        // and a customer can never sign in from the worker tab.
         const { data: roles } = await supabase
           .from("user_roles")
           .select("role")
           .eq("user_id", data.user!.id);
-        const isWorker = (roles ?? []).some((r) => r.role === "worker");
+        const list = (roles ?? []).map((r) => r.role as string);
+        const accountRole: Role = list.includes("worker") ? "worker" : "customer";
 
-        toast.success(isWorker ? "Welcome back, professional!" : "Signed in");
+        if (accountRole !== role) {
+          await supabase.auth.signOut();
+          toast.error(
+            accountRole === "worker"
+              ? "This account is registered as a Worker. Please use the worker login page."
+              : "This account is registered as a customer. Please use the customer login page.",
+          );
+          return;
+        }
+
+        toast.success(accountRole === "worker" ? "Welcome back, professional!" : "Signed in");
         await navigate({ to: "/dashboard", replace: true });
       })}
+
 
     >
       <FloatingInput label="Email" type="email" autoComplete="email" error={errors.email?.message} {...register("email")} />
