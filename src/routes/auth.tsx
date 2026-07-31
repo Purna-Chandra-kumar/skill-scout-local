@@ -89,7 +89,11 @@ function AuthPage() {
   const search = Route.useSearch();
   const navigate = useNavigate();
   const [mode, setMode] = useState<Mode>(search.mode ?? "login");
-  const [role, setRole] = useState<Role>(search.tab ?? "customer");
+  const [role, setRole] = useState<Role>(
+    search.tab ??
+      ((typeof window !== "undefined" && (localStorage.getItem("skilllink:role") as Role)) ||
+        "customer"),
+  );
   const [checking, setChecking] = useState(true);
   const [pendingEmail, setPendingEmail] = useState<string | null>(null);
 
@@ -118,7 +122,6 @@ function AuthPage() {
       </div>
     );
   }
-
 
   return (
     <div className="bg-background flex min-h-screen flex-col">
@@ -181,7 +184,7 @@ function AuthPage() {
               className="mt-7"
             >
               {mode === "login" ? (
-                <LoginForm />
+                <LoginForm role={role} />
               ) : (
                 <RegisterForm
                   role={role}
@@ -193,7 +196,6 @@ function AuthPage() {
               )}
             </motion.div>
           </AnimatePresence>
-
 
           <p className="text-muted-foreground mt-7 text-center text-sm">
             {mode === "login" ? "Don't have an account?" : "Already have an account?"}{" "}
@@ -213,7 +215,7 @@ function AuthPage() {
 
 /* ---------------- login ---------------- */
 
-function LoginForm() {
+function LoginForm({ role }: { role: Role }) {
   const navigate = useNavigate();
   const [showPassword, setShowPassword] = useState(false);
   const {
@@ -248,7 +250,9 @@ function LoginForm() {
             .select("id")
             .eq("email", email)
             .maybeSingle();
-          toast.error(existing ? "Incorrect password." : "Email not found. Create an account first.");
+          toast.error(
+            existing ? "Incorrect password." : "Email not found. Create an account first.",
+          );
           return;
         }
 
@@ -258,18 +262,36 @@ function LoginForm() {
           return;
         }
 
+        // Strict role gate: a worker can never sign in from the customer tab
+        // and a customer can never sign in from the worker tab.
         const { data: roles } = await supabase
           .from("user_roles")
           .select("role")
           .eq("user_id", data.user!.id);
-        const isWorker = (roles ?? []).some((r) => r.role === "worker");
+        const list = (roles ?? []).map((r) => r.role as string);
+        const accountRole: Role = list.includes("worker") ? "worker" : "customer";
 
-        toast.success(isWorker ? "Welcome back, professional!" : "Signed in");
+        if (accountRole !== role) {
+          await supabase.auth.signOut();
+          toast.error(
+            accountRole === "worker"
+              ? "This account is registered as a Worker. Please use the worker login page."
+              : "This account is registered as a customer. Please use the customer login page.",
+          );
+          return;
+        }
+
+        toast.success(accountRole === "worker" ? "Welcome back, professional!" : "Signed in");
         await navigate({ to: "/dashboard", replace: true });
       })}
-
     >
-      <FloatingInput label="Email" type="email" autoComplete="email" error={errors.email?.message} {...register("email")} />
+      <FloatingInput
+        label="Email"
+        type="email"
+        autoComplete="email"
+        error={errors.email?.message}
+        {...register("email")}
+      />
 
       <FloatingInput
         label="Password"
@@ -356,17 +378,37 @@ function RegisterForm({ role, onDone }: { role: Role; onDone: (email: string) =>
           return;
         }
 
-        toast.success(`Verification email sent to ${email}. Verify it, then sign in.`);
+        if (typeof window !== "undefined") localStorage.setItem("skilllink:role", role);
+        toast.success(`Verification email sent to ${email}. Verify it, then sign in as a ${role}.`);
         onDone(email);
       })}
-
     >
-      <FloatingInput label="Full name" autoComplete="name" error={errors.fullName?.message} {...register("fullName")} />
-      <FloatingInput label="Email" type="email" autoComplete="email" error={errors.email?.message} {...register("email")} />
+      <FloatingInput
+        label="Full name"
+        autoComplete="name"
+        error={errors.fullName?.message}
+        {...register("fullName")}
+      />
+      <FloatingInput
+        label="Email"
+        type="email"
+        autoComplete="email"
+        error={errors.email?.message}
+        {...register("email")}
+      />
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <FloatingInput label="Phone" autoComplete="tel" error={errors.phone?.message} {...register("phone")} />
-        <FloatingInput label="Location" error={errors.location?.message} {...register("location")} />
+        <FloatingInput
+          label="Phone"
+          autoComplete="tel"
+          error={errors.phone?.message}
+          {...register("phone")}
+        />
+        <FloatingInput
+          label="Location"
+          error={errors.location?.message}
+          {...register("location")}
+        />
       </div>
 
       <FloatingInput

@@ -45,7 +45,9 @@ export function useWorkerBookings(workerProfileId?: string) {
       if (!bookings?.length) return [];
 
       const customerIds = [...new Set(bookings.map((b) => b.customer_id))];
-      const serviceIds = [...new Set(bookings.map((b) => b.service_id).filter(Boolean))] as string[];
+      const serviceIds = [
+        ...new Set(bookings.map((b) => b.service_id).filter(Boolean)),
+      ] as string[];
       const bookingIds = bookings.map((b) => b.id);
 
       const [profilesRes, servicesRes, paymentsRes] = await Promise.all([
@@ -58,9 +60,12 @@ export function useWorkerBookings(workerProfileId?: string) {
 
       const profileById = new Map((profilesRes.data ?? []).map((p) => [p.id, p]));
       const serviceById = new Map((servicesRes.data ?? []).map((s) => [s.id, s.title]));
-      const paymentByBooking = new Map(
-        (paymentsRes.data ?? []).map((p) => [p.booking_id, p.status as string]),
-      );
+      const paymentByBooking = new Map<string, string>();
+      for (const p of paymentsRes.data ?? []) {
+        const cur = paymentByBooking.get(p.booking_id);
+        if (!cur || (cur !== "paid" && p.status === "paid"))
+          paymentByBooking.set(p.booking_id, p.status);
+      }
 
       return bookings.map((b) => {
         const p = profileById.get(b.customer_id);
@@ -71,7 +76,8 @@ export function useWorkerBookings(workerProfileId?: string) {
           customer_name: p?.full_name?.trim() || "Customer",
           customer_phone: p?.phone ?? null,
           customer_avatar: p?.avatar_url ?? null,
-          service: (b.service_id && serviceById.get(b.service_id)) || "Service request",
+          service:
+            b.service_title || (b.service_id && serviceById.get(b.service_id)) || "Service request",
           scheduled_at: b.scheduled_at,
           status: b.status as BookingStatus,
           payment_status: paymentByBooking.get(b.id) ?? "pending",
@@ -235,5 +241,42 @@ export function useProfilesByIds(ids: string[]) {
       if (error) throw error;
       return data ?? [];
     },
+  });
+}
+
+/** Worker moves a booking forward and the customer is notified straight away. */
+export async function updateBookingStatus(input: {
+  bookingId: string;
+  customerId: string;
+  workerName: string;
+  service: string;
+  next: BookingStatus;
+}) {
+  const { error } = await supabase
+    .from("bookings")
+    .update({ status: input.next })
+    .eq("id", input.bookingId);
+  if (error) throw error;
+
+  const titles: Partial<Record<BookingStatus, string>> = {
+    accepted: `${input.workerName} accepted your booking`,
+    rejected: `${input.workerName} declined your booking`,
+    in_progress: `${input.workerName} started your job`,
+    completed: `${input.workerName} marked your job as completed`,
+    cancelled: "Your booking was cancelled",
+  };
+  const title = titles[input.next];
+  if (!title) return;
+
+  await supabase.from("notifications").insert({
+    user_id: input.customerId,
+    title,
+    body:
+      input.next === "completed"
+        ? `${input.service} — you can now proceed to payment.`
+        : input.next === "accepted"
+          ? `${input.service} — messaging is now enabled.`
+          : input.service,
+    type: "booking",
   });
 }

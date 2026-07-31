@@ -8,6 +8,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
+import { useChatPartners } from "@/lib/customer-data";
 import { useSession } from "@/lib/session";
 import { useMyMessages, useProfilesByIds, type ChatMessageRow } from "@/lib/worker-data";
 import { cn } from "@/lib/utils";
@@ -49,10 +50,8 @@ function MessagesPage() {
     if (!userId) return;
     const channel = supabase
       .channel(`chat-${userId}`)
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "chat_messages" },
-        () => queryClient.invalidateQueries({ queryKey: ["my-messages", userId] }),
+      .on("postgres_changes", { event: "*", schema: "public", table: "chat_messages" }, () =>
+        queryClient.invalidateQueries({ queryKey: ["my-messages", userId] }),
       )
       .subscribe();
     return () => {
@@ -60,19 +59,33 @@ function MessagesPage() {
     };
   }, [userId, queryClient]);
 
+  // Chat is only allowed with people you share a confirmed booking with.
+  const { data: partners = [] } = useChatPartners(
+    userId,
+    session?.role === "worker" ? "worker" : "customer",
+  );
+  const allowed = useMemo(() => new Set(partners.map((p) => p.userId)), [partners]);
+
   const threads = useMemo(() => {
-    const map = new Map<string, { partnerId: string; last: ChatMessageRow; unread: number }>();
+    const map = new Map<
+      string,
+      { partnerId: string; last: ChatMessageRow | null; unread: number }
+    >();
+    for (const p of partners) map.set(p.userId, { partnerId: p.userId, last: null, unread: 0 });
     for (const m of rows) {
       const partnerId = m.sender_id === userId ? m.receiver_id : m.sender_id;
+      if (!allowed.has(partnerId)) continue;
       const cur = map.get(partnerId);
       const unread = (cur?.unread ?? 0) + (m.receiver_id === userId && !m.is_read ? 1 : 0);
       map.set(partnerId, { partnerId, last: m, unread });
     }
     return [...map.values()].sort(
-      (a, b) => new Date(b.last.created_at).getTime() - new Date(a.last.created_at).getTime(),
+      (a, b) =>
+        new Date(b.last?.created_at ?? 0).getTime() - new Date(a.last?.created_at ?? 0).getTime(),
     );
-  }, [rows, userId]);
+  }, [rows, userId, partners, allowed]);
 
+  const partnerById = new Map(partners.map((p) => [p.userId, p]));
   const { data: profiles } = useProfilesByIds(threads.map((t) => t.partnerId));
   const profileById = new Map((profiles ?? []).map((p) => [p.id, p]));
 
@@ -107,7 +120,10 @@ function MessagesPage() {
 
   return (
     <div className="mx-auto max-w-6xl">
-      <SectionHeader title="Messages" description="Chat with customers and professionals in real time." />
+      <SectionHeader
+        title="Messages"
+        description="Chat with customers and professionals in real time."
+      />
 
       {isLoading ? (
         <div className="bg-muted h-[520px] animate-pulse rounded-3xl" />
@@ -121,7 +137,7 @@ function MessagesPage() {
           <div className="overflow-y-auto border-b md:border-r md:border-b-0">
             {threads.map((t) => {
               const p = profileById.get(t.partnerId);
-              const name = p?.full_name?.trim() || "User";
+              const name = p?.full_name?.trim() || partnerById.get(t.partnerId)?.name || "User";
               return (
                 <button
                   key={t.partnerId}
@@ -139,7 +155,9 @@ function MessagesPage() {
                   </Avatar>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-semibold">{name}</p>
-                    <p className="text-muted-foreground truncate text-xs">{t.last.message}</p>
+                    <p className="text-muted-foreground truncate text-xs">
+                      {t.last?.message ?? partnerById.get(t.partnerId)?.subtitle ?? "Say hello"}
+                    </p>
                   </div>
                   {t.unread > 0 && (
                     <span className="bg-primary text-primary-foreground flex size-5 items-center justify-center rounded-full text-[10px] font-bold">
@@ -181,9 +199,7 @@ function MessagesPage() {
                   </div>
                 );
               })}
-              {typing && (
-                <p className="text-muted-foreground text-xs italic">You are typing…</p>
-              )}
+              {typing && <p className="text-muted-foreground text-xs italic">You are typing…</p>}
               <div ref={bottomRef} />
             </div>
 

@@ -3,6 +3,9 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { BookingStatus } from "@/lib/worker-data";
 
+/** Chat unlocks only once a worker has accepted the booking. */
+export const CHAT_STATUSES = ["accepted", "in_progress", "completed"] as const;
+
 export const shortId = (id: string) => `#${id.slice(0, 8).toUpperCase()}`;
 
 export type CustomerBooking = {
@@ -62,7 +65,13 @@ export function useCustomerBookings(customerId?: string) {
 
       const profileByUser = new Map((profilesRes.data ?? []).map((p) => [p.id, p]));
       const workerById = new Map((workers ?? []).map((w) => [w.id, w]));
-      const paymentByBooking = new Map((paymentsRes.data ?? []).map((p) => [p.booking_id, p]));
+      // A booking can hold several payment rows; a paid one always wins.
+      const paymentByBooking = new Map<string, NonNullable<typeof paymentsRes.data>[number]>();
+      for (const p of paymentsRes.data ?? []) {
+        const cur = paymentByBooking.get(p.booking_id);
+        if (!cur || (cur.status !== "paid" && p.status === "paid"))
+          paymentByBooking.set(p.booking_id, p);
+      }
       const reviewed = new Set((reviewsRes.data ?? []).map((r) => r.booking_id));
 
       return data.map((b) => {
@@ -114,7 +123,8 @@ export function useChatPartners(userId?: string, role?: "customer" | "worker") {
         const { data: bookings } = await supabase
           .from("bookings")
           .select("customer_id")
-          .eq("worker_id", wp.id);
+          .eq("worker_id", wp.id)
+          .in("status", CHAT_STATUSES);
         const ids = [...new Set((bookings ?? []).map((b) => b.customer_id))];
         if (!ids.length) return [];
         const { data: profiles } = await supabase
@@ -132,7 +142,8 @@ export function useChatPartners(userId?: string, role?: "customer" | "worker") {
       const { data: bookings } = await supabase
         .from("bookings")
         .select("worker_id")
-        .eq("customer_id", userId!);
+        .eq("customer_id", userId!)
+        .in("status", CHAT_STATUSES);
       const workerIds = [...new Set((bookings ?? []).map((b) => b.worker_id))];
       if (!workerIds.length) return [];
       const { data: workers } = await supabase
@@ -231,14 +242,6 @@ export async function createBooking(input: NewBooking) {
     .single();
   if (error) throw error;
 
-  await supabase.from("payments").insert({
-    booking_id: data.id,
-    customer_id: input.customerId,
-    amount: input.price,
-    method: "pending",
-    status: "pending",
-  });
-
   await notify({
     userId: input.workerUserId,
     title: `New booking received from ${input.customerName}`,
@@ -247,4 +250,67 @@ export async function createBooking(input: NewBooking) {
   });
 
   return data.id;
+}
+
+/** Customer settles a completed booking. Stores the payment + notifies the worker. */
+export async function payBooking(input: {
+  bookingId: string;
+  customerId: string;
+  customerName: string;
+  workerUserId: string | null;
+  amount: number;
+  method: string;
+}) {
+  const { error } = await supabase.from("payments").insert({
+    booking_id: input.bookingId,
+    customer_id: input.customerId,
+    amount: input.amount,
+    method: input.method,
+    status: "paid",
+  });
+  if (error) throw error;
+
+  if (input.workerUserId) {
+    await notify({
+      userId: input.workerUserId,
+      title: `Payment received from ${input.customerName}`,
+      body: `₹${input.amount.toLocaleString()} for booking ${shortId(input.bookingId)}`,
+      type: "payment",
+    });
+  }
+  await notify({
+    userId: input.customerId,
+    title: "Payment successful",
+    body: `₹${input.amount.toLocaleString()} paid for booking ${shortId(input.bookingId)}`,
+    type: "payment",
+  });
+}
+
+/** Customer review — only allowed after the booking is completed and paid. */
+export async function submitReview(input: {
+  bookingId: string;
+  workerId: string;
+  workerUserId: string | null;
+  customerId: string;
+  customerName: string;
+  rating: number;
+  comment: string;
+}) {
+  const { error } = await supabase.from("reviews").insert({
+    booking_id: input.bookingId,
+    worker_id: input.workerId,
+    customer_id: input.customerId,
+    rating: input.rating,
+    comment: input.comment || null,
+  });
+  if (error) throw error;
+
+  if (input.workerUserId) {
+    await notify({
+      userId: input.workerUserId,
+      title: `New ${input.rating}★ review from ${input.customerName}`,
+      body: input.comment || undefined,
+      type: "review",
+    });
+  }
 }

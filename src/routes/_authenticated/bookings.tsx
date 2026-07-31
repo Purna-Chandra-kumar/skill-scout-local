@@ -1,12 +1,15 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
+import { toast } from "sonner";
 
+import { PayDialog } from "@/components/customer/pay-dialog";
+import { ReviewDialog } from "@/components/customer/review-dialog";
 import { EmptyState, SectionHeader, StatusBadge } from "@/components/dashboard/stat-card";
 import { Button } from "@/components/ui/button";
-import { supabase } from "@/integrations/supabase/client";
+import { useCustomerBookings, type CustomerBooking } from "@/lib/customer-data";
 import { useMyWorkerProfile, useSession } from "@/lib/session";
-import { useWorkerBookings, type BookingStatus, type WorkerBooking } from "@/lib/worker-data";
+import { updateBookingStatus, useWorkerBookings, type BookingStatus } from "@/lib/worker-data";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/bookings")({
@@ -49,50 +52,28 @@ function inRange(iso: string | null, range: Range) {
   return d >= now - days * 86_400_000 && d <= now + days * 86_400_000;
 }
 
-/** Customer-side bookings joined with the worker's public profile. */
-function useCustomerBookings(customerId?: string) {
-  return useQuery({
-    queryKey: ["customer-bookings", customerId],
-    enabled: Boolean(customerId),
-    staleTime: 20_000,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("bookings")
-        .select("*")
-        .eq("customer_id", customerId!)
-        .order("created_at", { ascending: false });
-      if (error) throw error;
-      if (!data?.length) return [];
-      const workerIds = [...new Set(data.map((b) => b.worker_id))];
-      const { data: workers } = await supabase
-        .from("worker_profiles")
-        .select("id, user_id, profession")
-        .in("id", workerIds);
-      const userIds = (workers ?? []).map((w) => w.user_id);
-      const { data: profiles } = await supabase
-        .from("profiles")
-        .select("id, full_name, phone")
-        .in("id", userIds.length ? userIds : ["00000000-0000-0000-0000-000000000000"]);
-      const profileByUser = new Map((profiles ?? []).map((p) => [p.id, p]));
-      const workerById = new Map((workers ?? []).map((w) => [w.id, w]));
-      return data.map((b) => {
-        const w = workerById.get(b.worker_id);
-        const p = w ? profileByUser.get(w.user_id) : undefined;
-        return {
-          id: b.id,
-          title: p?.full_name?.trim() || "Professional",
-          subtitle: w?.profession || "Service",
-          phone: p?.phone ?? null,
-          scheduled_at: b.scheduled_at,
-          created_at: b.created_at,
-          status: b.status as BookingStatus,
-          price: Number(b.price ?? 0),
-          address: b.address,
-          notes: b.notes,
-        };
-      });
-    },
-  });
+function Chip({
+  active,
+  onClick,
+  children,
+}: {
+  active: boolean;
+  onClick: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      onClick={onClick}
+      className={cn(
+        "rounded-full border px-3.5 py-1.5 text-xs font-semibold capitalize transition",
+        active
+          ? "bg-primary text-primary-foreground border-primary"
+          : "text-muted-foreground hover:bg-muted",
+      )}
+    >
+      {children}
+    </button>
+  );
 }
 
 function BookingsPage() {
@@ -105,77 +86,78 @@ function BookingsPage() {
 
   const [range, setRange] = useState<Range>("all");
   const [status, setStatus] = useState<(typeof STATUSES)[number]>("all");
-
-  const rows = useMemo(() => {
-    const base = isWorker
-      ? (workerQuery.data ?? []).map((b: WorkerBooking) => ({
-          id: b.id,
-          title: b.customer_name,
-          subtitle: b.service,
-          phone: b.customer_phone,
-          scheduled_at: b.scheduled_at,
-          created_at: b.created_at,
-          status: b.status,
-          price: b.price,
-          address: b.address,
-          notes: b.notes,
-        }))
-      : (customerQuery.data ?? []);
-    return base.filter(
-      (b) =>
-        (status === "all" || b.status === status) &&
-        inRange(b.scheduled_at ?? b.created_at, range),
-    );
-  }, [isWorker, workerQuery.data, customerQuery.data, status, range]);
+  const [payFor, setPayFor] = useState<CustomerBooking | null>(null);
+  const [reviewFor, setReviewFor] = useState<CustomerBooking | null>(null);
 
   const loading = isWorker ? workerQuery.isLoading : customerQuery.isLoading;
+  const customerName = session?.profile?.full_name?.trim() || "A customer";
+  const workerName = session?.profile?.full_name?.trim() || "Your professional";
 
-  async function updateStatus(id: string, next: BookingStatus) {
-    await supabase.from("bookings").update({ status: next }).eq("id", id);
-    await queryClient.invalidateQueries({ queryKey: ["worker-bookings"] });
-    await queryClient.invalidateQueries({ queryKey: ["customer-bookings"] });
+  const workerRows = useMemo(
+    () =>
+      (workerQuery.data ?? []).filter(
+        (b) =>
+          (status === "all" || b.status === status) &&
+          inRange(b.scheduled_at ?? b.created_at, range),
+      ),
+    [workerQuery.data, status, range],
+  );
+
+  const customerRows = useMemo(
+    () =>
+      (customerQuery.data ?? []).filter(
+        (b) =>
+          (status === "all" || b.status === status) &&
+          inRange(b.scheduled_at ?? b.created_at, range),
+      ),
+    [customerQuery.data, status, range],
+  );
+
+  async function advance(
+    bookingId: string,
+    customerId: string,
+    service: string,
+    next: BookingStatus,
+  ) {
+    try {
+      await updateBookingStatus({ bookingId, customerId, workerName, service, next });
+      toast.success(
+        next === "accepted"
+          ? "Booking accepted — chat is now open with the customer."
+          : next === "completed"
+            ? "Marked as completed. The customer can now pay."
+            : "Booking updated",
+      );
+      await queryClient.invalidateQueries({ queryKey: ["worker-bookings"] });
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not update booking");
+    }
   }
+
+  const empty = isWorker ? workerRows.length === 0 : customerRows.length === 0;
 
   return (
     <div className="mx-auto max-w-6xl">
       <SectionHeader
-        title="Bookings"
+        title={isWorker ? "Bookings" : "Booking history"}
         description={
           isWorker
             ? "Every job request assigned to you, with schedule and status controls."
-            : "Track requests, schedules and job status across every service you book."
+            : "Track requests, payments and reviews across every service you book."
         }
       />
 
       <div className="mb-5 flex flex-wrap gap-2">
         {RANGES.map((r) => (
-          <button
-            key={r}
-            onClick={() => setRange(r)}
-            className={cn(
-              "rounded-full border px-3.5 py-1.5 text-xs font-semibold capitalize transition",
-              range === r
-                ? "bg-primary text-primary-foreground border-primary"
-                : "text-muted-foreground hover:bg-muted",
-            )}
-          >
+          <Chip key={r} active={range === r} onClick={() => setRange(r)}>
             {r}
-          </button>
+          </Chip>
         ))}
         <span className="bg-border mx-1 w-px" />
         {STATUSES.map((s) => (
-          <button
-            key={s}
-            onClick={() => setStatus(s)}
-            className={cn(
-              "rounded-full border px-3.5 py-1.5 text-xs font-semibold capitalize transition",
-              status === s
-                ? "bg-primary text-primary-foreground border-primary"
-                : "text-muted-foreground hover:bg-muted",
-            )}
-          >
+          <Chip key={s} active={status === s} onClick={() => setStatus(s)}>
             {s.replace("_", " ")}
-          </button>
+          </Chip>
         ))}
       </div>
 
@@ -185,7 +167,7 @@ function BookingsPage() {
             <div key={i} className="bg-muted h-28 animate-pulse rounded-3xl" />
           ))}
         </div>
-      ) : rows.length === 0 ? (
+      ) : empty ? (
         <EmptyState
           title="No bookings yet"
           description={
@@ -194,14 +176,14 @@ function BookingsPage() {
               : "Find a professional and book your first service."
           }
         />
-      ) : (
+      ) : isWorker ? (
         <div className="space-y-3">
-          {rows.map((b) => (
+          {workerRows.map((b) => (
             <div key={b.id} className="bg-card card-lift rounded-3xl border p-5">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="font-semibold">{b.title}</p>
-                  <p className="text-muted-foreground text-sm">{b.subtitle}</p>
+                  <p className="font-semibold">{b.customer_name}</p>
+                  <p className="text-muted-foreground text-sm">{b.service}</p>
                   <p className="text-muted-foreground mt-2 text-xs">
                     {b.scheduled_at
                       ? new Date(b.scheduled_at).toLocaleString()
@@ -212,46 +194,132 @@ function BookingsPage() {
                 </div>
                 <div className="text-right">
                   <p className="font-bold">₹{b.price.toLocaleString()}</p>
-                  <div className="mt-2">
+                  <div className="mt-2 flex flex-wrap justify-end gap-1.5">
                     <StatusBadge status={b.status} />
+                    {b.payment_status === "paid" && <StatusBadge status="paid" />}
                   </div>
                 </div>
               </div>
-              {isWorker && (b.status === "pending" || b.status === "accepted") && (
-                <div className="mt-4 flex flex-wrap gap-2">
-                  {b.status === "pending" && (
-                    <>
-                      <Button size="sm" onClick={() => updateStatus(b.id, "accepted")}>
-                        Accept
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => updateStatus(b.id, "rejected")}
-                      >
-                        Decline
-                      </Button>
-                    </>
-                  )}
-                  {b.status === "accepted" && (
-                    <>
-                      <Button size="sm" onClick={() => updateStatus(b.id, "in_progress")}>
-                        Start job
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => updateStatus(b.id, "completed")}
-                      >
-                        Mark completed
-                      </Button>
-                    </>
-                  )}
-                </div>
-              )}
+
+              <div className="mt-4 flex flex-wrap gap-2">
+                {b.status === "pending" && (
+                  <>
+                    <Button
+                      size="sm"
+                      onClick={() => void advance(b.id, b.customer_id, b.service, "accepted")}
+                    >
+                      Accept booking
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => void advance(b.id, b.customer_id, b.service, "rejected")}
+                    >
+                      Decline
+                    </Button>
+                  </>
+                )}
+                {b.status === "accepted" && (
+                  <>
+                    <Button
+                      size="sm"
+                      onClick={() => void advance(b.id, b.customer_id, b.service, "in_progress")}
+                    >
+                      Start job
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => void advance(b.id, b.customer_id, b.service, "completed")}
+                    >
+                      Mark as completed
+                    </Button>
+                  </>
+                )}
+                {b.status === "in_progress" && (
+                  <Button
+                    size="sm"
+                    onClick={() => void advance(b.id, b.customer_id, b.service, "completed")}
+                  >
+                    Mark as completed
+                  </Button>
+                )}
+                {b.status === "completed" && b.payment_status !== "paid" && (
+                  <p className="text-muted-foreground text-xs">Awaiting customer payment…</p>
+                )}
+              </div>
             </div>
           ))}
         </div>
+      ) : (
+        <div className="space-y-3">
+          {customerRows.map((b) => (
+            <div key={b.id} className="bg-card card-lift rounded-3xl border p-5">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="font-semibold">{b.worker_name}</p>
+                  <p className="text-muted-foreground text-sm">
+                    {b.service} · {b.profession}
+                  </p>
+                  <p className="text-muted-foreground mt-2 text-xs">
+                    {b.scheduled_at
+                      ? new Date(b.scheduled_at).toLocaleString()
+                      : `Requested ${new Date(b.created_at).toLocaleDateString()}`}
+                    {b.address ? ` · ${b.address}` : ""}
+                  </p>
+                  {b.notes && <p className="text-muted-foreground mt-1 text-xs">{b.notes}</p>}
+                </div>
+                <div className="text-right">
+                  <p className="font-bold">₹{b.price.toLocaleString()}</p>
+                  <div className="mt-2 flex flex-wrap justify-end gap-1.5">
+                    <StatusBadge status={b.status} />
+                    {b.payment_status === "paid" && <StatusBadge status="paid" />}
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-4 flex flex-wrap items-center gap-2">
+                {b.status === "pending" && (
+                  <p className="text-muted-foreground text-xs">
+                    Waiting for {b.worker_name} to accept — chat unlocks after acceptance.
+                  </p>
+                )}
+                {b.status === "completed" && b.payment_status !== "paid" && (
+                  <Button size="sm" onClick={() => setPayFor(b)}>
+                    Proceed to payment
+                  </Button>
+                )}
+                {b.payment_status === "paid" && !b.reviewed && (
+                  <Button size="sm" variant="outline" onClick={() => setReviewFor(b)}>
+                    Write a review
+                  </Button>
+                )}
+                {b.payment_status === "paid" && b.reviewed && (
+                  <p className="text-muted-foreground text-xs">Paid · review submitted</p>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {payFor && session && (
+        <PayDialog
+          booking={payFor}
+          customerId={session.userId}
+          customerName={customerName}
+          open
+          onOpenChange={(v) => !v && setPayFor(null)}
+        />
+      )}
+      {reviewFor && session && (
+        <ReviewDialog
+          booking={reviewFor}
+          customerId={session.userId}
+          customerName={customerName}
+          open
+          onOpenChange={(v) => !v && setReviewFor(null)}
+        />
       )}
     </div>
   );

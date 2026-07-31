@@ -10,7 +10,6 @@ import {
 import { useEffect, type ReactNode } from "react";
 import { Toaster } from "@/components/ui/sonner";
 
-
 import appCss from "../styles.css?url";
 import { reportappError } from "../lib/app-error-reporting";
 
@@ -132,6 +131,5 @@ function RootComponent() {
       <Outlet />
       <Toaster position="top-center" richColors />
     </QueryClientProvider>
-
   );
 }

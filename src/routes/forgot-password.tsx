@@ -83,7 +83,12 @@ function ForgotPassword() {
               </p>
               <div className="space-y-1.5">
                 <Label htmlFor="email">Email</Label>
-                <Input id="email" type="email" placeholder="you@example.com" {...register("email")} />
+                <Input
+                  id="email"
+                  type="email"
+                  placeholder="you@example.com"
+                  {...register("email")}
+                />
                 {errors.email && <p className="text-destructive text-xs">{errors.email.message}</p>}
               </div>
               <Button type="submit" className="w-full" disabled={isSubmitting}>

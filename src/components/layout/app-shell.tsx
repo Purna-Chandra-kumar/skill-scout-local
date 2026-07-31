@@ -14,7 +14,7 @@ import {
   Star,
   UserRound,
 } from "lucide-react";
-import { useEffect, type ReactNode } from "react";
+import { type ReactNode } from "react";
 
 import { Wordmark } from "@/components/brand/wordmark";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -29,6 +29,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { supabase } from "@/integrations/supabase/client";
 import { useNotifications } from "@/lib/customer-data";
+import { useRealtimeSync } from "@/lib/realtime";
 import { useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
@@ -66,25 +67,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { data: notifications = [] } = useNotifications(userId);
   const unread = notifications.filter((n) => !n.is_read).length;
 
-  // Live notifications: new bookings, messages and reviews land instantly.
-  useEffect(() => {
-    if (!userId) return;
-    const channel = supabase
-      .channel(`notify-${userId}`)
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "notifications", filter: `user_id=eq.${userId}` },
-        () => {
-          void queryClient.invalidateQueries({ queryKey: ["notifications", userId] });
-          void queryClient.invalidateQueries({ queryKey: ["worker-bookings"] });
-          void queryClient.invalidateQueries({ queryKey: ["customer-bookings"] });
-        },
-      )
-      .subscribe();
-    return () => {
-      void supabase.removeChannel(channel);
-    };
-  }, [userId, queryClient]);
+  // One shared realtime channel keeps both dashboards in sync automatically.
+  useRealtimeSync(userId);
 
   async function signOut() {
     await queryClient.cancelQueries();
@@ -134,9 +118,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <DropdownMenuLabel>Notifications</DropdownMenuLabel>
                 <DropdownMenuSeparator />
                 {notifications.length === 0 ? (
-                  <p className="text-muted-foreground p-4 text-center text-xs">
-                    Nothing here yet.
-                  </p>
+                  <p className="text-muted-foreground p-4 text-center text-xs">Nothing here yet.</p>
                 ) : (
                   notifications.map((n) => (
                     <div key={n.id} className="border-b px-3 py-2.5 last:border-0">

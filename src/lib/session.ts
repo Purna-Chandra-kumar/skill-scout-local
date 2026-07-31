@@ -99,9 +99,9 @@ export function isWorkerProfileComplete(
   if (!wp) return false;
   return Boolean(
     (wp.profession || "").trim() &&
-      wp.skills.length > 0 &&
-      (wp.service_area || profile?.location || "").trim() &&
-      (profile?.full_name || "").trim(),
+    wp.skills.length > 0 &&
+    (wp.service_area || profile?.location || "").trim() &&
+    (profile?.full_name || "").trim(),
   );
 }
 
