@@ -89,7 +89,11 @@ function AuthPage() {
   const search = Route.useSearch();
   const navigate = useNavigate();
   const [mode, setMode] = useState<Mode>(search.mode ?? "login");
-  const [role, setRole] = useState<Role>(search.tab ?? "customer");
+  const [role, setRole] = useState<Role>(
+    search.tab ??
+      ((typeof window !== "undefined" && (localStorage.getItem("skilllink:role") as Role)) ||
+        "customer"),
+  );
   const [checking, setChecking] = useState(true);
   const [pendingEmail, setPendingEmail] = useState<string | null>(null);
 
@@ -371,7 +375,8 @@ function RegisterForm({ role, onDone }: { role: Role; onDone: (email: string) =>
           return;
         }
 
-        toast.success(`Verification email sent to ${email}. Verify it, then sign in.`);
+        if (typeof window !== "undefined") localStorage.setItem("skilllink:role", role);
+        toast.success(`Verification email sent to ${email}. Verify it, then sign in as a ${role}.`);
         onDone(email);
       })}
 
