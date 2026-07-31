@@ -60,24 +60,36 @@ function MessagesPage() {
     };
   }, [userId, queryClient]);
 
+  // Chat is only allowed with people you share a confirmed booking with.
+  const { data: partners = [] } = useChatPartners(
+    userId,
+    session?.role === "worker" ? "worker" : "customer",
+  );
+  const allowed = useMemo(() => new Set(partners.map((p) => p.userId)), [partners]);
+
   const threads = useMemo(() => {
-    const map = new Map<string, { partnerId: string; last: ChatMessageRow; unread: number }>();
+    const map = new Map<string, { partnerId: string; last: ChatMessageRow | null; unread: number }>();
+    for (const p of partners) map.set(p.userId, { partnerId: p.userId, last: null, unread: 0 });
     for (const m of rows) {
       const partnerId = m.sender_id === userId ? m.receiver_id : m.sender_id;
+      if (!allowed.has(partnerId)) continue;
       const cur = map.get(partnerId);
       const unread = (cur?.unread ?? 0) + (m.receiver_id === userId && !m.is_read ? 1 : 0);
       map.set(partnerId, { partnerId, last: m, unread });
     }
     return [...map.values()].sort(
-      (a, b) => new Date(b.last.created_at).getTime() - new Date(a.last.created_at).getTime(),
+      (a, b) =>
+        new Date(b.last?.created_at ?? 0).getTime() - new Date(a.last?.created_at ?? 0).getTime(),
     );
-  }, [rows, userId]);
+  }, [rows, userId, partners, allowed]);
 
+  const partnerById = new Map(partners.map((p) => [p.userId, p]));
   const { data: profiles } = useProfilesByIds(threads.map((t) => t.partnerId));
   const profileById = new Map((profiles ?? []).map((p) => [p.id, p]));
 
   const active = activeId ?? threads[0]?.partnerId ?? null;
   const thread = rows.filter((m) => m.sender_id === active || m.receiver_id === active);
+
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
