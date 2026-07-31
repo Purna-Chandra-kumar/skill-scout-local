@@ -62,7 +62,12 @@ export function useCustomerBookings(customerId?: string) {
 
       const profileByUser = new Map((profilesRes.data ?? []).map((p) => [p.id, p]));
       const workerById = new Map((workers ?? []).map((w) => [w.id, w]));
-      const paymentByBooking = new Map((paymentsRes.data ?? []).map((p) => [p.booking_id, p]));
+      // A booking can hold several payment rows; a paid one always wins.
+      const paymentByBooking = new Map<string, (typeof paymentsRes.data)[number]>();
+      for (const p of paymentsRes.data ?? []) {
+        const cur = paymentByBooking.get(p.booking_id);
+        if (!cur || (cur.status !== "paid" && p.status === "paid")) paymentByBooking.set(p.booking_id, p);
+      }
       const reviewed = new Set((reviewsRes.data ?? []).map((r) => r.booking_id));
 
       return data.map((b) => {
