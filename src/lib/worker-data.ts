@@ -71,7 +71,7 @@ export function useWorkerBookings(workerProfileId?: string) {
           customer_name: p?.full_name?.trim() || "Customer",
           customer_phone: p?.phone ?? null,
           customer_avatar: p?.avatar_url ?? null,
-          service: (b.service_id && serviceById.get(b.service_id)) || "Service request",
+          service: b.service_title || (b.service_id && serviceById.get(b.service_id)) || "Service request",
           scheduled_at: b.scheduled_at,
           status: b.status as BookingStatus,
           payment_status: paymentByBooking.get(b.id) ?? "pending",
