@@ -61,7 +61,8 @@ const strongPassword = z
   .string()
   .max(72, "Password is too long")
   .refine((v) => RULES.every((r) => r.test(v)), {
-    message: "Password does not meet all requirements",
+    message:
+      "Password must contain: at least 8 characters, one uppercase letter, one lowercase letter, one number, one special character",
   });
 
 const loginSchema = z.object({
@@ -446,7 +447,12 @@ function RegisterForm({ role, onDone }: { role: Role; onDone: (email: string) =>
         .
       </p>
 
-      <Button type="submit" size="lg" className="w-full rounded-2xl" disabled={isSubmitting}>
+      <Button
+        type="submit"
+        size="lg"
+        className="w-full rounded-2xl"
+        disabled={isSubmitting || !RULES.every((r) => r.test(password))}
+      >
         {isSubmitting && <Loader2 className="size-4 animate-spin" />}
         Create account
       </Button>
