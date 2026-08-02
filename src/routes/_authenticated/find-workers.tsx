@@ -7,9 +7,12 @@ import { EmptyState, SectionHeader } from "@/components/dashboard/stat-card";
 import { RequireRole } from "@/components/layout/require-role";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { useCustomerBookings } from "@/lib/customer-data";
+import { rankWorkers } from "@/lib/ml";
 import { useSession } from "@/lib/session";
 import { filterWorkers, useWorkers } from "@/lib/workers";
 import { cn } from "@/lib/utils";
+
 
 export const Route = createFileRoute("/_authenticated/find-workers")({
   head: () => ({
