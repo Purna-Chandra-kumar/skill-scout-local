@@ -74,7 +74,32 @@ export function WorkerCard({
           </span>
         </div>
 
+        {(matchScore !== undefined || tier) && (
+          <div className="mt-3 flex flex-wrap items-center gap-1.5">
+            {matchScore !== undefined && (
+              <span className="bg-primary-soft text-primary inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold">
+                <Sparkles className="size-3" />
+                {matchScore}/100 AI match
+              </span>
+            )}
+            {tier && (
+              <span className="bg-muted text-muted-foreground rounded-full px-2.5 py-1 text-[11px] font-semibold">
+                {tier} pro
+              </span>
+            )}
+            {reasons?.slice(0, 2).map((r) => (
+              <span
+                key={r}
+                className="text-muted-foreground rounded-full border px-2.5 py-1 text-[11px]"
+              >
+                {r}
+              </span>
+            ))}
+          </div>
+        )}
+
         {worker.skills.length > 0 && (
+
           <div className="mt-4 flex flex-wrap gap-1.5">
             {worker.skills.slice(0, 4).map((s) => (
               <Badge key={s} variant="secondary" className="rounded-full font-normal">
