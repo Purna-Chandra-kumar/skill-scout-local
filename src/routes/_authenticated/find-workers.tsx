@@ -126,7 +126,7 @@ function FindWorkersPage() {
                   : "text-muted-foreground hover:bg-muted",
               )}
             >
-              {s === "price" ? "Lowest price" : s === "rating" ? "Top rated" : "Most experienced"}
+              {SORT_LABELS[s]}
             </button>
           ))}
         </div>
