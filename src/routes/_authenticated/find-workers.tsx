@@ -151,8 +151,17 @@ function FindWorkersPage() {
       ) : (
         <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {results.map((w, i) => (
-            <WorkerCard key={w.id} worker={w} session={session} index={i} />
+            <WorkerCard
+              key={w.id}
+              worker={w}
+              session={session}
+              index={i}
+              matchScore={w.matchScore}
+              reasons={w.reasons}
+              tier={w.aiScore.tier}
+            />
           ))}
+
         </div>
       )}
     </div>
