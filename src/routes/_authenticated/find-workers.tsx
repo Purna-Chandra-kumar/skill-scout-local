@@ -7,9 +7,12 @@ import { EmptyState, SectionHeader } from "@/components/dashboard/stat-card";
 import { RequireRole } from "@/components/layout/require-role";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { useCustomerBookings } from "@/lib/customer-data";
+import { rankWorkers } from "@/lib/ml";
 import { useSession } from "@/lib/session";
 import { filterWorkers, useWorkers } from "@/lib/workers";
 import { cn } from "@/lib/utils";
+
 
 export const Route = createFileRoute("/_authenticated/find-workers")({
   head: () => ({
@@ -36,27 +39,44 @@ export const Route = createFileRoute("/_authenticated/find-workers")({
   ),
 });
 
-const SORTS = ["rating", "price", "experience"] as const;
+const SORTS = ["ai", "rating", "price", "experience"] as const;
+
+const SORT_LABELS: Record<(typeof SORTS)[number], string> = {
+  ai: "AI best match",
+  rating: "Top rated",
+  price: "Lowest price",
+  experience: "Most experienced",
+};
 
 function FindWorkersPage() {
   const { data: session } = useSession();
   const { data: workers = [], isLoading } = useWorkers();
+  const { data: bookings = [] } = useCustomerBookings(session?.userId);
   const [q, setQ] = useState("");
   const [loc, setLoc] = useState("");
   const [availableOnly, setAvailableOnly] = useState(false);
-  const [sort, setSort] = useState<(typeof SORTS)[number]>("rating");
+  const [sort, setSort] = useState<(typeof SORTS)[number]>("ai");
 
   const results = useMemo(() => {
     let base = filterWorkers(workers, q, loc);
     if (availableOnly) base = base.filter((w) => w.is_available);
-    return [...base].sort((a, b) =>
+    const prices = bookings.map((b) => Number(b.price) || 0).filter((p) => p > 0);
+    const ranked = rankWorkers(base, {
+      query: q,
+      location: loc || session?.profile?.location,
+      history: bookings.map((b) => b.service ?? "").filter(Boolean),
+      budget: prices.length ? prices.reduce((a, b) => a + b, 0) / prices.length : undefined,
+    });
+    if (sort === "ai") return ranked;
+    return [...ranked].sort((a, b) =>
       sort === "price"
         ? a.hourly_rate - b.hourly_rate
         : sort === "experience"
           ? b.experience_years - a.experience_years
           : b.rating - a.rating,
     );
-  }, [workers, q, loc, availableOnly, sort]);
+  }, [workers, q, loc, availableOnly, sort, bookings, session?.profile?.location]);
+
 
   return (
     <div className="mx-auto w-full max-w-6xl">
@@ -106,7 +126,7 @@ function FindWorkersPage() {
                   : "text-muted-foreground hover:bg-muted",
               )}
             >
-              {s === "price" ? "Lowest price" : s === "rating" ? "Top rated" : "Most experienced"}
+              {SORT_LABELS[s]}
             </button>
           ))}
         </div>
@@ -131,8 +151,17 @@ function FindWorkersPage() {
       ) : (
         <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {results.map((w, i) => (
-            <WorkerCard key={w.id} worker={w} session={session} index={i} />
+            <WorkerCard
+              key={w.id}
+              worker={w}
+              session={session}
+              index={i}
+              matchScore={w.matchScore}
+              reasons={w.reasons}
+              tier={w.aiScore.tier}
+            />
           ))}
+
         </div>
       )}
     </div>
