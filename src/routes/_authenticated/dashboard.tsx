@@ -22,6 +22,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { WorkerAiPanel } from "@/components/ai/worker-ai-panel";
 import { WorkerCard } from "@/components/customer/worker-card";
 import { EmptyState, SectionHeader, StatCard, StatusBadge } from "@/components/dashboard/stat-card";
 import { WorkerProfileForm } from "@/components/worker/worker-profile-form";
@@ -119,6 +120,7 @@ function WorkerAnalytics({
   const { data: bookings = [], isLoading } = useWorkerBookings(workerProfileId);
   const { data: reviews = [] } = useWorkerReviews(workerProfileId);
   const { data: messages = [] } = useMyMessages(session.userId);
+  const { data: allWorkers = [] } = useWorkers();
 
   const stats = useMemo(() => {
     const today = new Date().toDateString();
@@ -299,6 +301,30 @@ function WorkerAnalytics({
           )}
         </div>
       </div>
+
+      <WorkerAiPanel
+        worker={{
+          rating: stats.avgRating,
+          reviews_count: reviews.length,
+          jobs_completed: stats.completed,
+          experience_years: wp.experience_years ?? 0,
+          is_available: Boolean(wp.is_available),
+          is_verified: Boolean(wp.is_verified),
+          hourly_rate: Number(wp.hourly_rate ?? 0),
+        }}
+        bookings={bookings.map((b) => ({
+          id: b.id,
+          price: b.price,
+          status: b.status,
+          created_at: b.created_at,
+          scheduled_at: b.scheduled_at,
+        }))}
+        reviews={reviews.map((r) => ({ rating: r.rating, comment: r.comment }))}
+        monthly={chartData}
+        peerRates={allWorkers
+          .filter((w) => w.user_id !== session.userId)
+          .map((w) => w.hourly_rate)}
+      />
     </div>
   );
 }
