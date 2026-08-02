@@ -36,27 +36,44 @@ export const Route = createFileRoute("/_authenticated/find-workers")({
   ),
 });
 
-const SORTS = ["rating", "price", "experience"] as const;
+const SORTS = ["ai", "rating", "price", "experience"] as const;
+
+const SORT_LABELS: Record<(typeof SORTS)[number], string> = {
+  ai: "AI best match",
+  rating: "Top rated",
+  price: "Lowest price",
+  experience: "Most experienced",
+};
 
 function FindWorkersPage() {
   const { data: session } = useSession();
   const { data: workers = [], isLoading } = useWorkers();
+  const { data: bookings = [] } = useCustomerBookings(session?.userId);
   const [q, setQ] = useState("");
   const [loc, setLoc] = useState("");
   const [availableOnly, setAvailableOnly] = useState(false);
-  const [sort, setSort] = useState<(typeof SORTS)[number]>("rating");
+  const [sort, setSort] = useState<(typeof SORTS)[number]>("ai");
 
   const results = useMemo(() => {
     let base = filterWorkers(workers, q, loc);
     if (availableOnly) base = base.filter((w) => w.is_available);
-    return [...base].sort((a, b) =>
+    const prices = bookings.map((b) => Number(b.price) || 0).filter((p) => p > 0);
+    const ranked = rankWorkers(base, {
+      query: q,
+      location: loc || session?.profile?.location,
+      history: bookings.map((b) => b.service ?? "").filter(Boolean),
+      budget: prices.length ? prices.reduce((a, b) => a + b, 0) / prices.length : undefined,
+    });
+    if (sort === "ai") return ranked;
+    return [...ranked].sort((a, b) =>
       sort === "price"
         ? a.hourly_rate - b.hourly_rate
         : sort === "experience"
           ? b.experience_years - a.experience_years
           : b.rating - a.rating,
     );
-  }, [workers, q, loc, availableOnly, sort]);
+  }, [workers, q, loc, availableOnly, sort, bookings, session?.profile?.location]);
+
 
   return (
     <div className="mx-auto w-full max-w-6xl">
