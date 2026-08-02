@@ -61,8 +61,6 @@ export function WorkerAiPanel({
         experience_years: worker.experience_years,
         is_available: worker.is_available,
         is_verified: worker.is_verified,
-        completedBookings: bookings.filter((b) => b.status === "completed").length,
-        totalBookings: bookings.length,
       }),
     [worker, bookings],
   );
@@ -115,7 +113,6 @@ export function WorkerAiPanel({
           </span>
           <dl className="text-muted-foreground mt-4 space-y-2 text-xs">
             {[
-              ["Reliability", score.reliability],
               ["Completion rate", score.completionRate],
               ["Satisfaction", score.satisfaction],
               ["Responsiveness", score.responsiveness],
