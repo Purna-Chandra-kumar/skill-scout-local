@@ -13,11 +13,19 @@ export function WorkerCard({
   worker,
   session,
   index = 0,
+  matchScore,
+  reasons,
+  tier,
 }: {
   worker: PublicWorker;
   session: SessionData | null | undefined;
   index?: number;
+  /** ML match score 0-100 from the ranking model */
+  matchScore?: number;
+  reasons?: string[];
+  tier?: "Gold" | "Silver" | "Bronze";
 }) {
+
   const [open, setOpen] = useState(false);
   const initials = worker.full_name
     .split(" ")
