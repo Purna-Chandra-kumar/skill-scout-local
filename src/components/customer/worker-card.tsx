@@ -1,5 +1,5 @@
 import { motion } from "framer-motion";
-import { BadgeCheck, Briefcase, CalendarPlus, Clock, MapPin, Phone, Star } from "lucide-react";
+import { BadgeCheck, Briefcase, CalendarPlus, Clock, MapPin, Phone, Sparkles, Star } from "lucide-react";
 import { useState } from "react";
 
 import { BookWorkerDialog } from "@/components/customer/book-worker-dialog";
