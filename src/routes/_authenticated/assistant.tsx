@@ -76,7 +76,7 @@ function AssistantPage() {
     () =>
       rankWorkers(workers, {
         location,
-        history: bookings.map((b) => b.service_title ?? "").filter(Boolean),
+        history: bookings.map((b) => b.service ?? "").filter(Boolean),
       }),
     [workers, location, bookings],
   );
@@ -108,7 +108,7 @@ function AssistantPage() {
     return {
       location,
       bookings: bookings.length,
-      pastServices: [...new Set(bookings.map((b) => b.service_title).filter(Boolean))].slice(0, 6),
+      pastServices: [...new Set(bookings.map((b) => b.service).filter(Boolean))].slice(0, 6),
       avgSpend: prices.length ? prices.reduce((a, b) => a + b, 0) / prices.length : undefined,
     };
   }, [bookings, location]);
