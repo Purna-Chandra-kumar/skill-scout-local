@@ -1,11 +1,3 @@
-# SkillLink Hub
-
-You are a Senior Full Stack Software Engineer.
-
-Build a production-ready AI-powered project called:
-
-SkillLink AI – Intelligent Hyperlocal Service Marketplace
-
 Goal:
 
 Create an AI-powered marketplace where customers can instantly find verified local service professionals (Electricians, Plumbers, Carpenters, Painters, AC Technicians, Mechanics, Tutors, House Cleaners, etc.) using AI-powered matching based on location, availability, ratings, skills, pricing, and urgency.
