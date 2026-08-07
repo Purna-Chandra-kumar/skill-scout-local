@@ -9,6 +9,7 @@ export default defineConfig({
     tsconfigPaths(),
     tailwindcss(),
     tanstackStart({
+      spa: { enabled: true },
       server: { entry: "server" },
     }),
     react(),
