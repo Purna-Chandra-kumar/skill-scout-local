@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { generateText, NoObjectGeneratedError, Output } from "ai";
 import { z } from "zod";
 
-import { CHAT_MODEL, createappAiGatewayProvider, requireappApiKey } from "./ai-gateway.server";
+import { CHAT_MODEL, createAiGatewayProvider, requireAiApiKey } from "./ai-gateway.server";
 import {
   ASSISTANT_SYSTEM,
   ESTIMATOR_SYSTEM,
@@ -41,7 +41,7 @@ const AskInput = z.object({
 export const askAssistant = createServerFn({ method: "POST" })
   .inputValidator((input: unknown) => AskInput.parse(input))
   .handler(async ({ data }) => {
-    const gateway = createappAiGatewayProvider(requireappApiKey());
+    const gateway = createAiGatewayProvider(requireAiApiKey());
     const system = [
       ASSISTANT_SYSTEM,
       "",
@@ -55,7 +55,6 @@ export const askAssistant = createServerFn({ method: "POST" })
       model: gateway(CHAT_MODEL),
       system,
       messages: data.messages.slice(-14),
-      providerOptions: { app: { reasoningEffort: "none" } },
     });
     return { text };
   });
@@ -89,7 +88,7 @@ export type AiEstimate = z.infer<typeof EstimateSchema>;
 export const estimateJob = createServerFn({ method: "POST" })
   .inputValidator((input: unknown) => EstimateInput.parse(input))
   .handler(async ({ data }): Promise<AiEstimate> => {
-    const gateway = createappAiGatewayProvider(requireappApiKey(), {
+    const gateway = createAiGatewayProvider(requireAiApiKey(), {
       structuredOutputs: true,
     });
 
@@ -109,7 +108,6 @@ export const estimateJob = createServerFn({ method: "POST" })
         system: ESTIMATOR_SYSTEM,
         prompt,
         output: Output.object({ schema: EstimateSchema }),
-        providerOptions: { app: { reasoningEffort: "none" } },
       });
       return {
         ...output,
@@ -135,13 +133,12 @@ const SummaryInput = z.object({
 export const summarizeReviews = createServerFn({ method: "POST" })
   .inputValidator((input: unknown) => SummaryInput.parse(input))
   .handler(async ({ data }) => {
-    const gateway = createappAiGatewayProvider(requireappApiKey());
+    const gateway = createAiGatewayProvider(requireAiApiKey());
     const { text } = await generateText({
       model: gateway(CHAT_MODEL),
       system:
         "Summarise customer reviews of a home-services professional in 3-4 short markdown bullets: what customers praise, overall quality, and any recurring complaint. Under 90 words. No preamble.",
       prompt: reviewsContext(data.reviews),
-      providerOptions: { app: { reasoningEffort: "none" } },
     });
     return { summary: text };
   });
@@ -154,7 +151,7 @@ const ChatSummaryInput = z.object({
 export const summarizeChat = createServerFn({ method: "POST" })
   .inputValidator((input: unknown) => ChatSummaryInput.parse(input))
   .handler(async ({ data }) => {
-    const gateway = createappAiGatewayProvider(requireappApiKey());
+    const gateway = createAiGatewayProvider(requireAiApiKey());
     const { text } = await generateText({
       model: gateway(CHAT_MODEL),
       system:
@@ -163,7 +160,7 @@ export const summarizeChat = createServerFn({ method: "POST" })
         .slice(-40)
         .map((m) => `${m.from}: ${m.text}`)
         .join("\n"),
-      providerOptions: { app: { reasoningEffort: "none" } },
     });
     return { summary: text };
   });
+
