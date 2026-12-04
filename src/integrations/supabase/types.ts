@@ -412,6 +412,45 @@ export type Database = {
         }
         Relationships: []
       }
+      worker_locations: {
+        Row: {
+          is_available: boolean
+          is_online: boolean
+          latitude: number
+          location: unknown
+          longitude: number
+          updated_at: string
+          worker_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          is_available?: boolean
+          is_online?: boolean
+          latitude: number
+          location: unknown
+          longitude: number
+          updated_at?: string
+          worker_id: string
+        }
+        Update: {
+          is_available?: boolean
+          is_online?: boolean
+          latitude?: number
+          location?: unknown
+          longitude?: number
+          updated_at?: string
+          worker_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "worker_locations_worker_id_fkey"
+            columns: ["worker_id"]
+            isOneToOne: true
+            referencedRelation: "worker_profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       worker_profiles: {
         Row: {
           certificates: NonNullable<Json>
@@ -527,6 +566,42 @@ export type Database = {
           _user_id: string
         }
         Returns: boolean
+      }
+      search_nearby_workers: {
+        Args: {
+          customer_latitude: number
+          customer_longitude: number
+          radius_meters: number
+          service_category: string
+        }
+        Returns: {
+          avatar_url: string
+          created_at: string
+          distance_meters: number
+          experience_years: number
+          full_name: string
+          hourly_rate: number
+          id: string
+          is_available: boolean
+          is_verified: boolean
+          location: string
+          phone: string
+          profession: string
+          rating: number
+          reviews_count: number
+          skills: string[]
+          user_id: string
+          working_hours: string
+        }[]
+      }
+      update_worker_location: {
+        Args: {
+          is_online: boolean
+          latitude: number
+          longitude: number
+          worker_profile_id: string
+        }
+        Returns: undefined
       }
     }
     Enums: {
