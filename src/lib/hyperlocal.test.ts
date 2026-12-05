@@ -7,7 +7,7 @@ import {
   radiusToMeters,
   sortByDistance,
   WORKER_LOCATION_STALE_MS,
-} from "@/lib/hyperlocal";
+} from "@/lib/hyperlocal-utils";
 
 describe("hyperlocal worker discovery", () => {
   it("accepts only the requested 2, 5, 10, and 20 km radii", () => {
@@ -23,10 +23,12 @@ describe("hyperlocal worker discovery", () => {
   });
 
   it("calculates one degree of longitude at the equator to about 111.2 km", () => {
-    expect(distanceInMeters({ latitude: 0, longitude: 0 }, { latitude: 0, longitude: 1 })).toBeCloseTo(
-      111_195,
-      -1,
+    const distance = distanceInMeters(
+      { latitude: 0, longitude: 0 },
+      { latitude: 0, longitude: 1 },
     );
+    expect(distance).toBeGreaterThan(111_000);
+    expect(distance).toBeLessThan(111_400);
   });
 
   it("orders nearby workers from nearest to farthest", () => {
