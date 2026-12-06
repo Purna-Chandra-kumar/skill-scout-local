@@ -74,10 +74,13 @@ export function useMyWorkerProfile(userId?: string) {
     enabled: Boolean(userId),
     staleTime: 30_000,
     queryFn: async (): Promise<WorkerProfileRow | null> => {
+      if (!userId) return null;
       const { data, error } = await supabase
         .from("worker_profiles")
-        .select("*")
-        .eq("user_id", userId!)
+        .select(
+          "id, user_id, profession, headline, skills, experience_years, hourly_rate, rating, reviews_count, jobs_completed, is_available, is_verified, service_area, working_hours",
+        )
+        .eq("user_id", userId)
         .maybeSingle();
       if (error) throw error;
       if (!data) return null;

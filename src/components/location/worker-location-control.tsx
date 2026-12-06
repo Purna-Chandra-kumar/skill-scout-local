@@ -1,4 +1,4 @@
-import { Loader2, MapPin, Wifi, WifiOff } from "lucide-react";
+import { LocateFixed, Loader2, MapPin, Wifi, WifiOff } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { useWorkerPresence } from "@/lib/hyperlocal";
@@ -51,7 +51,7 @@ export function WorkerLocationControl({
           ) : isOnline ? (
             <WifiOff className="size-4" />
           ) : (
-            <LocateFixedIcon />
+            <LocateFixed className="size-4" />
           )}
           {isStarting ? "Getting location…" : isOnline ? "Go offline" : "Enable location · Go online"}
         </Button>
@@ -63,8 +63,4 @@ export function WorkerLocationControl({
       )}
     </section>
   );
-}
-
-function LocateFixedIcon() {
-  return <MapPin className="size-4" />;
 }

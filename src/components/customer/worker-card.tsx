@@ -5,6 +5,14 @@ import { useState } from "react";
 import { BookWorkerDialog } from "@/components/customer/book-worker-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import type { SessionData } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import type { PublicWorker } from "@/lib/workers";
@@ -16,6 +24,7 @@ export function WorkerCard({
   matchScore,
   reasons,
   tier,
+  distanceMeters,
 }: {
   worker: PublicWorker;
   session: SessionData | null | undefined;
@@ -24,9 +33,17 @@ export function WorkerCard({
   matchScore?: number;
   reasons?: string[];
   tier?: "Gold" | "Silver" | "Bronze";
+  distanceMeters?: number;
 }) {
 
   const [open, setOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const distanceLabel =
+    distanceMeters === undefined
+      ? null
+      : distanceMeters < 1000
+        ? `${Math.round(distanceMeters)} m away`
+        : `${(distanceMeters / 1000).toFixed(1)} km away`;
   const initials = worker.full_name
     .split(" ")
     .map((p) => p[0])
@@ -60,6 +77,12 @@ export function WorkerCard({
               {worker.is_verified && <BadgeCheck className="text-primary size-4 shrink-0" />}
             </div>
             <p className="text-muted-foreground truncate text-xs">{worker.profession}</p>
+            {distanceLabel && (
+              <p className="text-muted-foreground mt-1 flex items-center gap-1 text-xs">
+                <MapPin className="size-3.5 shrink-0" />
+                {distanceLabel}
+              </p>
+            )}
             <div className="mt-1.5 flex items-center gap-1 text-xs">
               <Star className="fill-warning text-warning size-3.5" />
               <span className="text-foreground font-medium">{worker.rating.toFixed(1)}</span>
@@ -145,10 +168,21 @@ export function WorkerCard({
           </span>
         </div>
 
-        <div className="mt-5 flex gap-2">
+        {distanceLabel && (
+          <Button
+            size="sm"
+            variant="outline"
+            className="mt-5 w-full rounded-full"
+            onClick={() => setProfileOpen(true)}
+          >
+            View profile
+          </Button>
+        )}
+
+        <div className={distanceLabel ? "mt-2 flex gap-2" : "mt-5 flex gap-2"}>
           <Button size="sm" className="flex-1 rounded-full" onClick={() => setOpen(true)}>
             <CalendarPlus className="size-3.5" />
-            Book now
+            {distanceLabel ? "Book service" : "Book now"}
           </Button>
           <Button
             size="sm"
@@ -166,6 +200,93 @@ export function WorkerCard({
       </motion.article>
 
       <BookWorkerDialog worker={worker} session={session} open={open} onOpenChange={setOpen} />
+      <Dialog open={profileOpen} onOpenChange={setProfileOpen}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{worker.full_name}</DialogTitle>
+            <DialogDescription>
+              {worker.profession}
+              {distanceLabel && ` · ${distanceLabel}`}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="flex items-center gap-3">
+              <div className="bg-primary-soft text-primary flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-2xl text-sm font-semibold">
+                {worker.avatar_url ? (
+                  <img
+                    src={worker.avatar_url}
+                    alt={worker.full_name}
+                    className="size-full object-cover"
+                  />
+                ) : (
+                  initials || "SL"
+                )}
+              </div>
+              <div>
+                <p className="flex items-center gap-1.5 text-sm font-semibold">
+                  {worker.full_name}
+                  {worker.is_verified && <BadgeCheck className="text-primary size-4" />}
+                </p>
+                <p className="text-muted-foreground flex items-center gap-1 text-xs">
+                  <Star className="fill-warning text-warning size-3.5" />
+                  {worker.rating.toFixed(1)} ({worker.reviews_count} reviews)
+                </p>
+              </div>
+            </div>
+            <dl className="grid gap-3 rounded-xl border p-4 text-sm sm:grid-cols-2">
+              <div>
+                <dt className="text-muted-foreground text-xs">Experience</dt>
+                <dd className="mt-1 font-medium">
+                  {worker.experience_years} year{worker.experience_years === 1 ? "" : "s"}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground text-xs">Starting price</dt>
+                <dd className="mt-1 font-medium">
+                  {worker.hourly_rate > 0 ? `₹${worker.hourly_rate} per hour` : "Price on request"}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground text-xs">Service area</dt>
+                <dd className="mt-1 font-medium">{worker.location ?? "Not set"}</dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground text-xs">Working hours</dt>
+                <dd className="mt-1 font-medium">{worker.working_hours ?? "Not set"}</dd>
+              </div>
+              {worker.phone && (
+                <div>
+                  <dt className="text-muted-foreground text-xs">Contact</dt>
+                  <dd className="mt-1 font-medium">{worker.phone}</dd>
+                </div>
+              )}
+            </dl>
+            {worker.skills.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {worker.skills.map((skill) => (
+                  <Badge key={skill} variant="secondary" className="font-normal">
+                    {skill}
+                  </Badge>
+                ))}
+              </div>
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setProfileOpen(false)}>
+              Close
+            </Button>
+            <Button
+              onClick={() => {
+                setProfileOpen(false);
+                setOpen(true);
+              }}
+            >
+              <CalendarPlus className="size-4" />
+              Book service
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   );
 }

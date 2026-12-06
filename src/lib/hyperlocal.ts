@@ -5,6 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import type { PublicWorker } from "@/lib/workers";
 import {
   type Coordinates,
+  type SearchRadiusKm,
   distanceInMeters,
   isLocationFresh,
   isValidCoordinates,
@@ -18,6 +19,7 @@ export {
   RADIUS_OPTIONS_KM,
   type SearchRadiusKm,
   type Coordinates,
+  type SearchRadiusKm,
   isValidCoordinates,
 } from "@/lib/hyperlocal-utils";
 

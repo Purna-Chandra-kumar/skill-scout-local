@@ -24,10 +24,19 @@ import {
 } from "recharts";
 import { WorkerAiPanel } from "@/components/ai/worker-ai-panel";
 import { WorkerCard } from "@/components/customer/worker-card";
+import { CustomerLocationControl } from "@/components/location/customer-location-control";
+import { WorkerLocationControl } from "@/components/location/worker-location-control";
 import { EmptyState, SectionHeader, StatCard, StatusBadge } from "@/components/dashboard/stat-card";
 import { WorkerProfileForm } from "@/components/worker/worker-profile-form";
 import { Button } from "@/components/ui/button";
 import { useCustomerBookings } from "@/lib/customer-data";
+import {
+  RADIUS_OPTIONS_KM,
+  SERVICE_CATEGORIES,
+  useCustomerLocation,
+  useNearbyWorkers,
+  type SearchRadiusKm,
+} from "@/lib/hyperlocal";
 import {
   isWorkerProfileComplete,
   useMyWorkerProfile,
@@ -88,7 +97,7 @@ function WorkerHome({ session }: { session: SessionData }) {
   }
 
   // First-time setup only — once a profile exists we go straight to the dashboard.
-  if (!complete) {
+  if (!wp || !complete) {
     return (
       <div className="mx-auto w-full max-w-3xl">
         <SectionHeader
@@ -105,7 +114,7 @@ function WorkerHome({ session }: { session: SessionData }) {
     );
   }
 
-  return <WorkerAnalytics session={session} workerProfileId={wp!.id} wp={wp!} />;
+  return <WorkerAnalytics session={session} workerProfileId={wp.id} wp={wp} />;
 }
 
 function WorkerAnalytics({
@@ -183,6 +192,8 @@ function WorkerAnalytics({
           <Link to="/settings">Edit profile</Link>
         </Button>
       </div>
+
+      <WorkerLocationControl workerProfileId={workerProfileId} isAvailable={wp.is_available} />
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard label="Total bookings" value={stats.total} icon={CalendarCheck} index={0} />
@@ -331,32 +342,20 @@ function WorkerAnalytics({
 
 /* ------------------------- customer ------------------------- */
 
-const CATEGORIES = [
-  "Electrician",
-  "Plumber",
-  "Carpenter",
-  "AC Service",
-  "Painter",
-  "Cleaner",
-  "Mechanic",
-  "Tutor",
-];
-
 function CustomerDashboard({ session }: { session: SessionData }) {
   const navigate = useNavigate();
   const { data: workers = [], isLoading } = useWorkers();
   const { data: bookings = [] } = useCustomerBookings(session.userId);
+  const {
+    location,
+    isReady: isLocationReady,
+    isLocating,
+    error: locationError,
+    refreshLocation,
+    setManualLocation,
+  } = useCustomerLocation();
   const [q, setQ] = useState("");
 
-  const city = (session.profile?.location ?? "").trim().toLowerCase();
-
-  const nearby = useMemo(
-    () =>
-      city
-        ? workers.filter((w) => (w.location ?? "").toLowerCase().includes(city)).slice(0, 3)
-        : workers.slice(0, 3),
-    [workers, city],
-  );
   const topRated = useMemo(
     () => [...workers].sort((a, b) => b.rating - a.rating).slice(0, 3),
     [workers],
@@ -406,6 +405,17 @@ function CustomerDashboard({ session }: { session: SessionData }) {
         </Button>
       </div>
 
+      <div className="mt-4">
+        <CustomerLocationControl
+          location={location}
+          isReady={isLocationReady}
+          isLocating={isLocating}
+          error={locationError}
+          onRefresh={refreshLocation}
+          onSetManual={setManualLocation}
+        />
+      </div>
+
       <div className="mt-6 grid gap-4 sm:grid-cols-3">
         <StatCard label="Active bookings" value={active} icon={CalendarCheck} />
         <StatCard label="Total bookings" value={bookings.length} icon={CalendarDays} index={1} />
@@ -421,17 +431,25 @@ function CustomerDashboard({ session }: { session: SessionData }) {
       <section className="mt-8">
         <h2 className="text-sm font-semibold">Popular categories</h2>
         <div className="mt-3 flex flex-wrap gap-2">
-          {CATEGORIES.map((c) => (
-            <button
+          {SERVICE_CATEGORIES.map((c) => (
+            <Button
               key={c}
-              onClick={goSearch}
-              className="bg-card hover:border-primary hover:text-primary rounded-full border px-4 py-2 text-xs font-semibold transition"
+              variant="outline"
+              size="sm"
+              className="rounded-full"
+              onClick={() => void navigate({ to: "/find-workers", search: { q: c } })}
             >
               {c}
-            </button>
+            </Button>
           ))}
         </div>
       </section>
+
+      <NearbyWorkerSection
+        session={session}
+        location={location}
+        isLocationReady={isLocationReady}
+      />
 
       {isLoading ? (
         <div className="flex justify-center py-20">
@@ -446,16 +464,122 @@ function CustomerDashboard({ session }: { session: SessionData }) {
         </div>
       ) : (
         <>
-          <WorkerRow
-            title={city ? `Workers near ${session.profile?.location}` : "Nearby workers"}
-            workers={nearby}
-            session={session}
-          />
           <WorkerRow title="Top rated workers" workers={topRated} session={session} />
           <WorkerRow title="Recently joined" workers={recent} session={session} />
         </>
       )}
     </div>
+  );
+}
+
+function NearbyWorkerSection({
+  session,
+  location,
+  isLocationReady,
+}: {
+  session: SessionData;
+  location: ReturnType<typeof useCustomerLocation>["location"];
+  isLocationReady: boolean;
+}) {
+  const [category, setCategory] = useState("");
+  const [radius, setRadius] = useState<SearchRadiusKm>(5);
+  const { data: nearbyWorkers = [], isLoading, isError, error } = useNearbyWorkers(
+    location,
+    category,
+    radius,
+  );
+  const nextRadius = RADIUS_OPTIONS_KM.find((option) => option > radius);
+
+  return (
+    <section className="mt-8" aria-label="Nearby professionals">
+      <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 className="text-sm font-semibold">Nearby professionals</h2>
+          <p className="text-muted-foreground mt-1 text-xs">
+            {location ? `Online and available within ${radius} km` : "Choose a location to see nearby workers"}
+          </p>
+        </div>
+        <Link to="/find-workers" className="text-primary text-xs font-semibold hover:underline">
+          Find workers
+        </Link>
+      </div>
+
+      {location && (
+        <>
+          <div className="mb-3 flex flex-wrap gap-2">
+            <Button
+              size="sm"
+              variant={category === "" ? "default" : "outline"}
+              className="rounded-full"
+              aria-pressed={category === ""}
+              onClick={() => setCategory("")}
+            >
+              All services
+            </Button>
+            {SERVICE_CATEGORIES.map((item) => (
+              <Button
+                key={item}
+                size="sm"
+                variant={category === item ? "default" : "outline"}
+                className="rounded-full"
+                aria-pressed={category === item}
+                onClick={() => setCategory(item)}
+              >
+                {item}
+              </Button>
+            ))}
+          </div>
+          <div className="mb-4 flex flex-wrap gap-2" aria-label="Search radius">
+            {RADIUS_OPTIONS_KM.map((option) => (
+              <Button
+                key={option}
+                size="sm"
+                variant={radius === option ? "secondary" : "outline"}
+                aria-pressed={radius === option}
+                onClick={() => setRadius(option)}
+              >
+                {option} km
+              </Button>
+            ))}
+          </div>
+        </>
+      )}
+
+      {!location && isLocationReady && (
+        <p className="text-muted-foreground border rounded-xl px-4 py-5 text-sm">
+          Use your current location or enter coordinates above to see available professionals nearby.
+        </p>
+      )}
+      {location && isLoading && (
+        <div className="flex justify-center py-10">
+          <Loader2 className="text-muted-foreground size-5 animate-spin" />
+        </div>
+      )}
+      {location && isError && (
+        <p className="text-destructive border-destructive/30 rounded-xl border px-4 py-5 text-sm" role="alert">
+          Could not load nearby workers: {error instanceof Error ? error.message : "Please try again."}
+        </p>
+      )}
+      {location && !isLoading && !isError && nearbyWorkers.length === 0 && (
+        <p className="text-muted-foreground border rounded-xl px-4 py-5 text-sm">
+          No online, available workers match this search within {radius} km.
+          {nextRadius ? ` Try ${nextRadius} km for more results.` : " You are already searching the widest radius."}
+        </p>
+      )}
+      {location && !isLoading && !isError && nearbyWorkers.length > 0 && (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {nearbyWorkers.slice(0, 3).map((worker, index) => (
+            <WorkerCard
+              key={worker.id}
+              worker={worker}
+              session={session}
+              index={index}
+              distanceMeters={worker.distance_meters}
+            />
+          ))}
+        </div>
+      )}
+    </section>
   );
 }
 

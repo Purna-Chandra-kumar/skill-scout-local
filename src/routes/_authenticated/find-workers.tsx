@@ -3,11 +3,20 @@ import { Loader2, MapPin, Search } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { WorkerCard } from "@/components/customer/worker-card";
+import { CustomerLocationControl } from "@/components/location/customer-location-control";
 import { EmptyState, SectionHeader } from "@/components/dashboard/stat-card";
 import { RequireRole } from "@/components/layout/require-role";
 import { Label } from "@/components/ui/label";
+import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { useCustomerBookings } from "@/lib/customer-data";
+import {
+  RADIUS_OPTIONS_KM,
+  SERVICE_CATEGORIES,
+  useCustomerLocation,
+  useNearbyWorkers,
+  type SearchRadiusKm,
+} from "@/lib/hyperlocal";
 import { rankWorkers } from "@/lib/ml";
 import { useSession } from "@/lib/session";
 import { filterWorkers, useWorkers } from "@/lib/workers";
@@ -39,9 +48,10 @@ export const Route = createFileRoute("/_authenticated/find-workers")({
   ),
 });
 
-const SORTS = ["ai", "rating", "price", "experience"] as const;
+const SORTS = ["distance", "ai", "rating", "price", "experience"] as const;
 
 const SORT_LABELS: Record<(typeof SORTS)[number], string> = {
+  distance: "Nearest",
   ai: "AI best match",
   rating: "Top rated",
   price: "Lowest price",
@@ -50,23 +60,46 @@ const SORT_LABELS: Record<(typeof SORTS)[number], string> = {
 
 function FindWorkersPage() {
   const { data: session } = useSession();
-  const { data: workers = [], isLoading } = useWorkers();
+  const {
+    location,
+    isReady: isLocationReady,
+    isLocating,
+    error: locationError,
+    refreshLocation,
+    setManualLocation,
+  } = useCustomerLocation();
+  const directoryQuery = useWorkers(isLocationReady && !location);
+  const { data: nearbyWorkers = [], isLoading: nearbyLoading, isError: nearbyError, error: nearbyErrorValue } =
+    useNearbyWorkers(location, category, radius, Boolean(location));
+  const workers = directoryQuery.data ?? [];
+  const isLoading = location ? nearbyLoading : !isLocationReady || directoryQuery.isLoading;
+  const isError = location ? nearbyError : directoryQuery.isError;
+  const pageError = location ? nearbyErrorValue : directoryQuery.error;
   const { data: bookings = [] } = useCustomerBookings(session?.userId);
   const [q, setQ] = useState("");
   const [loc, setLoc] = useState("");
   const [availableOnly, setAvailableOnly] = useState(false);
-  const [sort, setSort] = useState<(typeof SORTS)[number]>("ai");
+  const [sort, setSort] = useState<(typeof SORTS)[number]>("distance");
+  const [category, setCategory] = useState("");
+  const [radius, setRadius] = useState<SearchRadiusKm>(5);
 
   const results = useMemo(() => {
-    let base = filterWorkers(workers, q, loc);
-    if (availableOnly) base = base.filter((w) => w.is_available);
+    let base = location
+      ? filterWorkers(nearbyWorkers, q, "")
+      : filterWorkers(workers, q, loc);
+    if (!location && availableOnly) base = base.filter((w) => w.is_available);
     const prices = bookings.map((b) => Number(b.price) || 0).filter((p) => p > 0);
     const ranked = rankWorkers(base, {
       query: q,
-      location: loc || session?.profile?.location,
+      location: location ? session?.profile?.location : loc || session?.profile?.location,
       history: bookings.map((b) => b.service ?? "").filter(Boolean),
       budget: prices.length ? prices.reduce((a, b) => a + b, 0) / prices.length : undefined,
     });
+    if (sort === "distance") {
+      return [...ranked].sort(
+        (a, b) => (a.distance_meters ?? Number.POSITIVE_INFINITY) - (b.distance_meters ?? Number.POSITIVE_INFINITY),
+      );
+    }
     if (sort === "ai") return ranked;
     return [...ranked].sort((a, b) =>
       sort === "price"
@@ -75,15 +108,30 @@ function FindWorkersPage() {
           ? b.experience_years - a.experience_years
           : b.rating - a.rating,
     );
-  }, [workers, q, loc, availableOnly, sort, bookings, session?.profile?.location]);
+  }, [workers, nearbyWorkers, location, q, loc, availableOnly, sort, bookings, session?.profile?.location]);
+
+  const nextRadius = RADIUS_OPTIONS_KM.find((option) => option > radius);
 
 
   return (
     <div className="mx-auto w-full max-w-6xl">
       <SectionHeader
         title="Find workers"
-        description="Every verified professional on SkillLink AI — filter, compare and book."
+        description={location
+          ? "Nearby professionals who are online and available — compare distance, skills and ratings."
+          : "Browse professionals or select a location to find workers nearby."}
       />
+
+      <div className="mb-4">
+        <CustomerLocationControl
+          location={location}
+          isReady={isLocationReady}
+          isLocating={isLocating}
+          error={locationError}
+          onRefresh={refreshLocation}
+          onSetManual={setManualLocation}
+        />
+      </div>
 
       <div className="bg-card shadow-soft flex flex-col gap-2 rounded-3xl border p-2 sm:flex-row sm:items-center sm:rounded-full">
         <div className="flex flex-1 items-center gap-3 px-4 py-3">
@@ -96,24 +144,76 @@ function FindWorkersPage() {
             className="text-foreground placeholder:text-muted-foreground w-full bg-transparent text-sm outline-none"
           />
         </div>
-        <span className="bg-border hidden h-8 w-px sm:block" />
-        <div className="flex flex-1 items-center gap-3 px-4 py-3 sm:max-w-56">
-          <MapPin className="text-muted-foreground size-4.5 shrink-0" />
-          <input
-            value={loc}
-            onChange={(e) => setLoc(e.target.value)}
-            aria-label="Location"
-            placeholder="Location"
-            className="text-foreground placeholder:text-muted-foreground w-full bg-transparent text-sm outline-none"
-          />
-        </div>
+        {!location && (
+          <>
+            <span className="bg-border hidden h-8 w-px sm:block" />
+            <div className="flex flex-1 items-center gap-3 px-4 py-3 sm:max-w-56">
+              <MapPin className="text-muted-foreground size-4.5 shrink-0" />
+              <input
+                value={loc}
+                onChange={(e) => setLoc(e.target.value)}
+                aria-label="Location area filter"
+                placeholder="Area"
+                className="text-foreground placeholder:text-muted-foreground w-full bg-transparent text-sm outline-none"
+              />
+            </div>
+          </>
+        )}
       </div>
 
+      {location && (
+        <div className="mt-4 space-y-3">
+          <div className="flex flex-wrap items-center gap-2" aria-label="Service category">
+            <Button
+              size="sm"
+              variant={category === "" ? "default" : "outline"}
+              className="rounded-full"
+              aria-pressed={category === ""}
+              onClick={() => setCategory("")}
+            >
+              All services
+            </Button>
+            {SERVICE_CATEGORIES.map((item) => (
+              <Button
+                key={item}
+                size="sm"
+                variant={category === item ? "default" : "outline"}
+                className="rounded-full"
+                aria-pressed={category === item}
+                onClick={() => setCategory(item)}
+              >
+                {item}
+              </Button>
+            ))}
+          </div>
+          <div className="flex flex-wrap items-center gap-2" aria-label="Search radius">
+            <span className="text-muted-foreground mr-1 text-xs">Distance</span>
+            {RADIUS_OPTIONS_KM.map((option) => (
+              <Button
+                key={option}
+                size="sm"
+                variant={radius === option ? "secondary" : "outline"}
+                aria-pressed={radius === option}
+                onClick={() => setRadius(option)}
+              >
+                {option} km
+              </Button>
+            ))}
+          </div>
+        </div>
+      )}
+
       <div className="mt-4 flex flex-wrap items-center gap-3">
-        <Switch id="avail" checked={availableOnly} onCheckedChange={setAvailableOnly} />
-        <Label htmlFor="avail" className="text-muted-foreground text-sm">
-          Available now only
-        </Label>
+        {location ? (
+          <span className="text-muted-foreground text-sm">Online and available only</span>
+        ) : (
+          <>
+            <Switch id="avail" checked={availableOnly} onCheckedChange={setAvailableOnly} />
+            <Label htmlFor="avail" className="text-muted-foreground text-sm">
+              Available now only
+            </Label>
+          </>
+        )}
         <div className="flex gap-2">
           {SORTS.map((s) => (
             <button
@@ -137,16 +237,33 @@ function FindWorkersPage() {
         </span>
       </div>
 
-      {isLoading ? (
+      {isError ? (
+        <p className="text-destructive mt-6 rounded-xl border px-4 py-5 text-sm" role="alert">
+          Could not load workers: {pageError instanceof Error ? pageError.message : "Please try again."}
+        </p>
+      ) : isLoading ? (
         <div className="flex justify-center py-20">
           <Loader2 className="text-muted-foreground size-5 animate-spin" />
         </div>
       ) : results.length === 0 ? (
         <div className="mt-8">
-          <EmptyState
-            title="No professionals match your search yet"
-            description="Try a different skill or clear the location filter."
-          />
+          {location ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-5">
+              <p className="text-muted-foreground text-sm">
+                No online, available workers match within {radius} km. {nextRadius ? `Try ${nextRadius} km.` : "This is the widest radius."}
+              </p>
+              {nextRadius && (
+                <Button size="sm" variant="outline" onClick={() => setRadius(nextRadius)}>
+                  Expand to {nextRadius} km
+                </Button>
+              )}
+            </div>
+          ) : (
+            <EmptyState
+              title="No professionals match your search yet"
+              description="Try a different skill or clear the location filter."
+            />
+          )}
         </div>
       ) : (
         <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -156,6 +273,7 @@ function FindWorkersPage() {
               worker={w}
               session={session}
               index={i}
+              distanceMeters={location ? w.distance_meters : undefined}
               matchScore={w.matchScore}
               reasons={w.reasons}
               tier={w.aiScore.tier}

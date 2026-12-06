@@ -20,12 +20,14 @@ export type PublicWorker = {
   location: string | null;
   working_hours: string | null;
   created_at: string;
+  distance_meters?: number;
 };
 
 /** Every worker profile saved by a worker, joined with their public profile. */
-export function useWorkers() {
+export function useWorkers(enabled = true) {
   return useQuery({
     queryKey: ["workers"],
+    enabled,
     staleTime: 15_000,
     refetchOnWindowFocus: true,
     queryFn: async (): Promise<PublicWorker[]> => {

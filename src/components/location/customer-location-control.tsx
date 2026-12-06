@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { Loader2, LocateFixed, MapPin, PencilLine } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -34,7 +34,7 @@ export function CustomerLocationControl({
     setManualOpen((open) => !open);
   }
 
-  function saveManualLocation(event: React.FormEvent<HTMLFormElement>) {
+  function saveManualLocation(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const next = { latitude: Number(latitude), longitude: Number(longitude) };
     if (!latitude.trim() || !longitude.trim() || !isValidCoordinates(next)) {
