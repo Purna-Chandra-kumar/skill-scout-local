@@ -15,6 +15,13 @@
       "when": 1796361791291,
       "tag": "0001_secure_worker_location_updates",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796614599788,
+      "tag": "0002_include_worker_job_count_in_nearby_results",
+      "breakpoints": true
     }
   ]
 }

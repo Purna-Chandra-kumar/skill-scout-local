@@ -5,7 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import type { PublicWorker } from "@/lib/workers";
 import {
   type Coordinates,
-  type SearchRadiusKm,
+  type SearchRadiusKm as SearchRadiusOption,
   distanceInMeters,
   isLocationFresh,
   isValidCoordinates,
@@ -15,13 +15,8 @@ import {
   WORKER_LOCATION_MIN_UPDATE_MS,
 } from "@/lib/hyperlocal-utils";
 
-export {
-  RADIUS_OPTIONS_KM,
-  type SearchRadiusKm,
-  type Coordinates,
-  type SearchRadiusKm,
-  isValidCoordinates,
-} from "@/lib/hyperlocal-utils";
+export { RADIUS_OPTIONS_KM, isValidCoordinates } from "@/lib/hyperlocal-utils";
+export type { Coordinates, SearchRadiusKm } from "@/lib/hyperlocal-utils";
 
 export const SERVICE_CATEGORIES = [
   "Electrician",
@@ -49,14 +44,16 @@ function parseCustomerLocation(value: string | null): CustomerLocation | null {
     const parsed: unknown = JSON.parse(value);
     if (typeof parsed !== "object" || parsed === null) return null;
     const candidate = parsed as Partial<CustomerLocation>;
+    const { latitude, longitude, label, source } = candidate;
+    const coordinates = { latitude, longitude };
     if (
-      !isValidCoordinates(candidate) ||
-      typeof candidate.label !== "string" ||
-      (candidate.source !== "gps" && candidate.source !== "manual")
+      !isValidCoordinates(coordinates) ||
+      typeof label !== "string" ||
+      (source !== "gps" && source !== "manual")
     ) {
       return null;
     }
-    return candidate as CustomerLocation;
+    return { ...coordinates, label, source };
   } catch {
     return null;
   }
@@ -76,7 +73,13 @@ export function useCustomerLocation() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    setLocation(parseCustomerLocation(window.sessionStorage.getItem(CUSTOMER_LOCATION_STORAGE_KEY)));
+    let storedLocation: string | null = null;
+    try {
+      storedLocation = window.sessionStorage.getItem(CUSTOMER_LOCATION_STORAGE_KEY);
+    } catch {
+      // Location selection remains available for the lifetime of this page.
+    }
+    setLocation(parseCustomerLocation(storedLocation));
     setIsReady(true);
   }, []);
 
@@ -143,7 +146,7 @@ export function useCustomerLocation() {
 export function useNearbyWorkers(
   location: CustomerLocation | null,
   category: string,
-  radiusKm: SearchRadiusKm,
+  radiusKm: SearchRadiusOption,
   enabled = true,
 ) {
   return useQuery({
@@ -158,7 +161,7 @@ export function useNearbyWorkers(
       const { data, error } = await supabase.rpc("search_nearby_workers", {
         customer_latitude: location.latitude,
         customer_longitude: location.longitude,
-        service_category: category || null,
+        service_category: category,
         radius_meters: radiusMeters,
       });
       if (error) throw error;

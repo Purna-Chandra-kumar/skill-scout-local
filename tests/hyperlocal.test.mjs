@@ -7,7 +7,7 @@ import {
   radiusToMeters,
   sortByDistance,
   WORKER_LOCATION_STALE_MS,
-} from "@/lib/hyperlocal-utils";
+} from "../src/lib/hyperlocal-utils.ts";
 
 describe("hyperlocal worker discovery", () => {
   it("accepts only the requested 2, 5, 10, and 20 km radii", () => {

@@ -68,6 +68,12 @@ function FindWorkersPage() {
     refreshLocation,
     setManualLocation,
   } = useCustomerLocation();
+  const [q, setQ] = useState("");
+  const [loc, setLoc] = useState("");
+  const [availableOnly, setAvailableOnly] = useState(false);
+  const [sort, setSort] = useState<(typeof SORTS)[number]>("distance");
+  const [category, setCategory] = useState("");
+  const [radius, setRadius] = useState<SearchRadiusKm>(5);
   const directoryQuery = useWorkers(isLocationReady && !location);
   const { data: nearbyWorkers = [], isLoading: nearbyLoading, isError: nearbyError, error: nearbyErrorValue } =
     useNearbyWorkers(location, category, radius, Boolean(location));
@@ -76,12 +82,6 @@ function FindWorkersPage() {
   const isError = location ? nearbyError : directoryQuery.isError;
   const pageError = location ? nearbyErrorValue : directoryQuery.error;
   const { data: bookings = [] } = useCustomerBookings(session?.userId);
-  const [q, setQ] = useState("");
-  const [loc, setLoc] = useState("");
-  const [availableOnly, setAvailableOnly] = useState(false);
-  const [sort, setSort] = useState<(typeof SORTS)[number]>("distance");
-  const [category, setCategory] = useState("");
-  const [radius, setRadius] = useState<SearchRadiusKm>(5);
 
   const results = useMemo(() => {
     let base = location

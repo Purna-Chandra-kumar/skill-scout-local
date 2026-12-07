@@ -1,17 +1,15 @@
 import { LocateFixed, Loader2, MapPin, Wifi, WifiOff } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { useWorkerPresence } from "@/lib/hyperlocal";
+import { useWorkerPresenceContext } from "@/components/location/worker-presence-provider";
 
 export function WorkerLocationControl({
-  workerProfileId,
   isAvailable,
 }: {
-  workerProfileId: string;
   isAvailable: boolean;
 }) {
   const { isOnline, isStarting, isStale, error, goOnline, goOffline } =
-    useWorkerPresence(workerProfileId);
+    useWorkerPresenceContext();
 
   return (
     <section className="bg-card mt-6 rounded-2xl border p-4" aria-label="Worker location status">

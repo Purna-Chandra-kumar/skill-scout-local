@@ -437,7 +437,7 @@ function CustomerDashboard({ session }: { session: SessionData }) {
               variant="outline"
               size="sm"
               className="rounded-full"
-              onClick={() => void navigate({ to: "/find-workers", search: { q: c } })}
+              onClick={goSearch}
             >
               {c}
             </Button>

@@ -584,6 +584,7 @@ export type Database = {
           id: string
           is_available: boolean
           is_verified: boolean
+          jobs_completed: number
           location: string
           phone: string
           profession: string
