@@ -193,7 +193,7 @@ function WorkerAnalytics({
         </Button>
       </div>
 
-      <WorkerLocationControl workerProfileId={workerProfileId} isAvailable={wp.is_available} />
+      <WorkerLocationControl isAvailable={wp.is_available} />
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard label="Total bookings" value={stats.total} icon={CalendarCheck} index={0} />

@@ -17,6 +17,7 @@ import {
 import { type ReactNode } from "react";
 
 import { Wordmark } from "@/components/brand/wordmark";
+import { WorkerPresenceProvider } from "@/components/location/worker-presence-provider";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -30,7 +31,7 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { useNotifications } from "@/lib/customer-data";
 import { useRealtimeSync } from "@/lib/realtime";
-import { useSession } from "@/lib/session";
+import { useMyWorkerProfile, useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
 const CUSTOMER_NAV = [
@@ -63,6 +64,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const nav = isWorker ? WORKER_NAV : CUSTOMER_NAV;
   const profile = session?.profile;
   const userId = session?.userId;
+  const { data: workerProfile } = useMyWorkerProfile(isWorker ? userId : undefined);
 
   const { data: notifications = [] } = useNotifications(userId);
   const unread = notifications.filter((n) => !n.is_read).length;
@@ -203,7 +205,11 @@ export function AppShell({ children }: { children: ReactNode }) {
           </nav>
         </aside>
 
-        <main className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">{children}</main>
+        <main className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
+          <WorkerPresenceProvider workerProfileId={isWorker ? workerProfile?.id : undefined}>
+            {children}
+          </WorkerPresenceProvider>
+        </main>
       </div>
 
       <nav className="bg-card fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t py-2 lg:hidden">

@@ -1,1 +1,1 @@
-- Store live worker GPS coordinates in a private `worker_locations` table and expose customer discovery only through a role-checked RPC, because public worker profiles must not reveal precise coordinates.
+- Keep precise worker GPS coordinates in the owner-protected `worker_locations` table, write them through a role-checked RPC, and run tracking from the authenticated shell so it persists across routes; customer discovery uses a separate sanitized RPC to prevent precise-location disclosure.
