@@ -73,6 +73,22 @@ export function AppShell({ children }: { children: ReactNode }) {
   useRealtimeSync(userId);
 
   async function signOut() {
+    if (isWorker && workerProfile) {
+      // Stop appearing in nearby search as soon as the worker logs out.
+      const { data: saved } = await supabase
+        .from("worker_locations")
+        .select("latitude, longitude, is_online")
+        .eq("worker_id", workerProfile.id)
+        .maybeSingle();
+      if (saved?.is_online) {
+        await supabase.rpc("update_worker_location", {
+          worker_profile_id: workerProfile.id,
+          latitude: saved.latitude,
+          longitude: saved.longitude,
+          is_online: false,
+        });
+      }
+    }
     await queryClient.cancelQueries();
     queryClient.clear();
     await supabase.auth.signOut();
@@ -164,6 +180,18 @@ export function AppShell({ children }: { children: ReactNode }) {
                     </>
                   )}
                 </DropdownMenuItem>
+                {nav
+                  .slice(5)
+                  .filter((item) => item.to !== "/profile" && item.to !== "/settings")
+                  .map((item) => (
+                    <DropdownMenuItem
+                      key={item.to}
+                      className="lg:hidden"
+                      onClick={() => navigate({ to: item.to })}
+                    >
+                      <item.icon className="mr-2 size-4" /> {item.label}
+                    </DropdownMenuItem>
+                  ))}
                 <DropdownMenuItem onClick={signOut}>
                   <LogOut className="mr-2 size-4" /> Logout
                 </DropdownMenuItem>
@@ -205,7 +233,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </nav>
         </aside>
 
-        <main className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
+        <main className="min-w-0 flex-1 p-4 pb-24 sm:p-6 sm:pb-24 lg:p-8">
           <WorkerPresenceProvider workerProfileId={isWorker ? workerProfile?.id : undefined}>
             {children}
           </WorkerPresenceProvider>

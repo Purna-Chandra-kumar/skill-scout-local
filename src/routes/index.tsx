@@ -5,6 +5,7 @@ import { useState } from "react";
 
 import { SiteNav } from "@/components/layout/site-nav";
 import { Button } from "@/components/ui/button";
+import { savePendingSearch } from "@/lib/pending-search";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -33,6 +34,7 @@ function Landing() {
   const [loc, setLoc] = useState("");
 
   function findWorkers() {
+    savePendingSearch({ q, loc });
     navigate({ to: "/auth", search: { mode: "login" as const } });
   }
 

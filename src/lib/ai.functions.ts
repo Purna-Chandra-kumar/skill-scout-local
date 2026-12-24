@@ -2,6 +2,8 @@ import { createServerFn } from "@tanstack/react-start";
 import { generateText, NoObjectGeneratedError, Output } from "ai";
 import { z } from "zod";
 
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+
 import { CHAT_MODEL, createAiGatewayProvider, requireAiApiKey } from "./ai-gateway.server";
 import {
   ASSISTANT_SYSTEM,
@@ -39,7 +41,8 @@ const AskInput = z.object({
 
 /** Conversational AI assistant (pricing, materials, worker recommendations). */
 export const askAssistant = createServerFn({ method: "POST" })
-  .inputValidator((input: unknown) => AskInput.parse(input))
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) => AskInput.parse(input))
   .handler(async ({ data }) => {
     const gateway = createAiGatewayProvider(requireAiApiKey());
     const system = [
@@ -86,7 +89,8 @@ export type AiEstimate = z.infer<typeof EstimateSchema>;
 
 /** AI service estimator with a price explanation. */
 export const estimateJob = createServerFn({ method: "POST" })
-  .inputValidator((input: unknown) => EstimateInput.parse(input))
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) => EstimateInput.parse(input))
   .handler(async ({ data }): Promise<AiEstimate> => {
     const gateway = createAiGatewayProvider(requireAiApiKey(), {
       structuredOutputs: true,
@@ -96,7 +100,9 @@ export const estimateJob = createServerFn({ method: "POST" })
       `Job: ${data.description}`,
       data.location ? `Location: ${data.location}` : "",
       `Urgency: ${data.urgency}`,
-      data.marketRate ? `Local marketplace average hourly rate: ₹${Math.round(data.marketRate)}` : "",
+      data.marketRate
+        ? `Local marketplace average hourly rate: ₹${Math.round(data.marketRate)}`
+        : "",
       "Give at most 6 material line items and at most 3 savings tips.",
     ]
       .filter(Boolean)
@@ -131,7 +137,8 @@ const SummaryInput = z.object({
 
 /** AI review summary — themes instead of 100 individual reviews. */
 export const summarizeReviews = createServerFn({ method: "POST" })
-  .inputValidator((input: unknown) => SummaryInput.parse(input))
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) => SummaryInput.parse(input))
   .handler(async ({ data }) => {
     const gateway = createAiGatewayProvider(requireAiApiKey());
     const { text } = await generateText({
@@ -149,7 +156,8 @@ const ChatSummaryInput = z.object({
 
 /** AI chat summary for a conversation thread. */
 export const summarizeChat = createServerFn({ method: "POST" })
-  .inputValidator((input: unknown) => ChatSummaryInput.parse(input))
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) => ChatSummaryInput.parse(input))
   .handler(async ({ data }) => {
     const gateway = createAiGatewayProvider(requireAiApiKey());
     const { text } = await generateText({
@@ -163,4 +171,3 @@ export const summarizeChat = createServerFn({ method: "POST" })
     });
     return { summary: text };
   });
-

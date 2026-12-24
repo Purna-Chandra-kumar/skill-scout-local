@@ -165,7 +165,9 @@ function WorkerPayments() {
 
   const paid = rows.filter((p) => p.status === "paid");
   const total = paid.reduce((s, p) => s + p.amount, 0);
-  const pending = rows.filter((p) => p.status === "pending").reduce((s, p) => s + p.amount, 0);
+  const pending = (bookings ?? [])
+    .filter((b) => b.status === "completed" && b.payment_status !== "paid")
+    .reduce((s, b) => s + b.price, 0);
   const now = new Date();
   const thisMonth = paid
     .filter((p) => {

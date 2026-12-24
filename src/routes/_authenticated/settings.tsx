@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { Loader2 } from "lucide-react";
 
 import { SectionHeader } from "@/components/dashboard/stat-card";
@@ -65,7 +65,11 @@ function SettingsPage() {
           <FloatingInput label="Phone" value={session.profile?.phone ?? ""} readOnly />
           <FloatingInput label="Location" value={session.profile?.location ?? ""} readOnly />
           <p className="text-muted-foreground text-xs">
-            Customer profile editing is coming with the booking release.
+            Edit these details on your{" "}
+            <Link to="/profile" className="text-primary font-medium hover:underline">
+              profile page
+            </Link>
+            .
           </p>
         </div>
       )}

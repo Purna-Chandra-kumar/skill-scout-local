@@ -48,7 +48,8 @@ function inRange(iso: string | null, range: Range) {
   if (!iso) return false;
   const d = new Date(iso).getTime();
   const now = Date.now();
-  const days = range === "today" ? 1 : range === "week" ? 7 : 30;
+  if (range === "today") return new Date(d).toDateString() === new Date(now).toDateString();
+  const days = range === "week" ? 7 : 30;
   return d >= now - days * 86_400_000 && d <= now + days * 86_400_000;
 }
 

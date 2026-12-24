@@ -1,3 +1,4 @@
+import { toast } from "sonner";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { Send } from "lucide-react";
@@ -112,9 +113,14 @@ function MessagesPage() {
     const text = draft.trim();
     if (!text || !active || !userId) return;
     setDraft("");
-    await supabase
+    const { error } = await supabase
       .from("chat_messages")
       .insert({ sender_id: userId, receiver_id: active, message: text });
+    if (error) {
+      setDraft(text);
+      toast.error("Message not sent. Please try again.");
+      return;
+    }
     await queryClient.invalidateQueries({ queryKey: ["my-messages", userId] });
   }
 

@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { FloatingInput } from "@/components/ui/floating-input";
 import { Textarea } from "@/components/ui/textarea";
 import { supabase } from "@/integrations/supabase/client";
+import { strongPassword } from "@/lib/password";
 import { useSession } from "@/lib/session";
 
 export const Route = createFileRoute("/_authenticated/profile")({
@@ -85,7 +86,8 @@ function CustomerProfilePage() {
   }
 
   async function changePassword() {
-    if (password.length < 8) return toast.error("Password must be at least 8 characters.");
+    const checked = strongPassword.safeParse(password);
+    if (!checked.success) return toast.error(checked.error.issues[0].message);
     if (password !== confirm) return toast.error("Passwords do not match.");
     setSavingPassword(true);
     const { error } = await supabase.auth.updateUser({ password });

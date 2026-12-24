@@ -11,6 +11,8 @@ import { Wordmark } from "@/components/brand/wordmark";
 import { Button } from "@/components/ui/button";
 import { FloatingInput } from "@/components/ui/floating-input";
 import { supabase } from "@/integrations/supabase/client";
+import { PASSWORD_RULES as RULES, strongPassword } from "@/lib/password";
+import { readPendingSearch } from "@/lib/pending-search";
 import { cn } from "@/lib/utils";
 
 type Role = "customer" | "worker";
@@ -44,26 +46,6 @@ export const Route = createFileRoute("/auth")({
 });
 
 /* ---------------- password policy ---------------- */
-
-const RULES = [
-  { id: "len", label: "At least 8 characters", test: (v: string) => v.length >= 8 },
-  { id: "upper", label: "One uppercase letter", test: (v: string) => /[A-Z]/.test(v) },
-  { id: "lower", label: "One lowercase letter", test: (v: string) => /[a-z]/.test(v) },
-  { id: "num", label: "One number", test: (v: string) => /[0-9]/.test(v) },
-  {
-    id: "special",
-    label: "One special character",
-    test: (v: string) => /[^A-Za-z0-9]/.test(v),
-  },
-] as const;
-
-const strongPassword = z
-  .string()
-  .max(72, "Password is too long")
-  .refine((v) => RULES.every((r) => r.test(v)), {
-    message:
-      "Password must contain: at least 8 characters, one uppercase letter, one lowercase letter, one number, one special character",
-  });
 
 const loginSchema = z.object({
   email: z.string().trim().email("Enter a valid email").max(255),
@@ -283,7 +265,8 @@ function LoginForm({ role }: { role: Role }) {
         }
 
         toast.success(accountRole === "worker" ? "Welcome back, professional!" : "Signed in");
-        await navigate({ to: "/dashboard", replace: true });
+        const resume = accountRole === "customer" && readPendingSearch();
+        await navigate({ to: resume ? "/find-workers" : "/dashboard", replace: true });
       })}
     >
       <FloatingInput
@@ -355,7 +338,7 @@ function RegisterForm({ role, onDone }: { role: Role; onDone: (email: string) =>
       className="space-y-4"
       onSubmit={handleSubmit(async (values) => {
         const email = values.email.trim().toLowerCase();
-        const { error } = await supabase.auth.signUp({
+        const { data, error } = await supabase.auth.signUp({
           email,
           password: values.password,
           options: {
@@ -379,6 +362,10 @@ function RegisterForm({ role, onDone }: { role: Role; onDone: (email: string) =>
           return;
         }
 
+        if (data.user && data.user.identities?.length === 0) {
+          toast.error("This email is already registered — sign in instead.");
+          return;
+        }
         if (typeof window !== "undefined") localStorage.setItem("skilllink:role", role);
         toast.success(`Verification email sent to ${email}. Verify it, then sign in as a ${role}.`);
         onDone(email);

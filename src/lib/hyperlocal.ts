@@ -29,6 +29,11 @@ export const SERVICE_CATEGORIES = [
   "Tutor",
 ] as const;
 
+/** "AC Service" is stored as the "AC Technician" skill. */
+export function searchTermFor(category: string) {
+  return category === "AC Service" ? "AC Technician" : category;
+}
+
 export const CUSTOMER_LOCATION_STORAGE_KEY = "skilllink-customer-location";
 
 export type CustomerLocation = Coordinates & {
@@ -61,7 +66,8 @@ function parseCustomerLocation(value: string | null): CustomerLocation | null {
 
 function geolocationErrorMessage(code: number): string {
   if (code === 1) return "Location permission was denied. Enter coordinates manually instead.";
-  if (code === 2) return "Your location is unavailable right now. Try again or enter coordinates manually.";
+  if (code === 2)
+    return "Your location is unavailable right now. Try again or enter coordinates manually.";
   if (code === 3) return "Location detection timed out. Try again or enter coordinates manually.";
   return "Could not read your location. Try again or enter coordinates manually.";
 }
@@ -161,14 +167,16 @@ export function useNearbyWorkers(
       const { data, error } = await supabase.rpc("search_nearby_workers", {
         customer_latitude: location.latitude,
         customer_longitude: location.longitude,
-        service_category: category,
+        service_category: searchTermFor(category),
         radius_meters: radiusMeters,
       });
       if (error) throw error;
-      return sortByDistance((data ?? []).map((worker) => ({
-        ...worker,
-        distance_meters: Number(worker.distance_meters),
-      })));
+      return sortByDistance(
+        (data ?? []).map((worker) => ({
+          ...worker,
+          distance_meters: Number(worker.distance_meters),
+        })),
+      );
     },
   });
 }
@@ -196,6 +204,7 @@ export function useWorkerPresence(workerProfileId: string | undefined) {
   const [error, setError] = useState<string | null>(null);
   const offlineRequested = useRef(false);
   const lastSaved = useRef<(Coordinates & { savedAt: number }) | null>(null);
+  const lastPosition = useRef<Coordinates | null>(null);
 
   const savedQuery = useQuery({
     queryKey: ["worker-location", workerProfileId],
@@ -291,10 +300,14 @@ export function useWorkerPresence(workerProfileId: string | undefined) {
     let active = true;
     const watchId = navigator.geolocation.watchPosition(
       ({ coords }) => {
-        if (active) void persistPosition({ latitude: coords.latitude, longitude: coords.longitude });
+        if (!active) return;
+        lastPosition.current = { latitude: coords.latitude, longitude: coords.longitude };
+        void persistPosition(lastPosition.current);
       },
       (gpsError) => {
         if (!active) return;
+        // A timeout after a successful fix just means the worker has not moved.
+        if (gpsError.code === 3 && lastPosition.current) return;
         setError(workerGpsErrorMessage(gpsError.code));
         setIsStarting(false);
         setTracking(false);
@@ -305,8 +318,13 @@ export function useWorkerPresence(workerProfileId: string | undefined) {
       },
       { enableHighAccuracy: true, maximumAge: 5_000, timeout: 20_000 },
     );
+    // A stationary device reports no movement, so keep the saved location fresh.
+    const heartbeat = window.setInterval(() => {
+      if (lastPosition.current) void persistPosition(lastPosition.current);
+    }, WORKER_LOCATION_MIN_UPDATE_MS);
     return () => {
       active = false;
+      window.clearInterval(heartbeat);
       navigator.geolocation.clearWatch(watchId);
     };
   }, [markOfflineAt, persistPosition, savedQuery.data, tracking, workerProfileId]);
@@ -317,6 +335,8 @@ export function useWorkerPresence(workerProfileId: string | undefined) {
       return;
     }
     offlineRequested.current = false;
+    lastSaved.current = null;
+    lastPosition.current = null;
     setError(null);
     setIsStarting(true);
     setTracking(true);

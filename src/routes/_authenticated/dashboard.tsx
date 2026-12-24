@@ -35,6 +35,7 @@ import {
   SERVICE_CATEGORIES,
   useCustomerLocation,
   useNearbyWorkers,
+  searchTermFor,
   type SearchRadiusKm,
 } from "@/lib/hyperlocal";
 import {
@@ -45,6 +46,8 @@ import {
 } from "@/lib/session";
 import { useWorkers, type PublicWorker } from "@/lib/workers";
 import { useMyMessages, useWorkerBookings, useWorkerReviews } from "@/lib/worker-data";
+
+import { savePendingSearch } from "@/lib/pending-search";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
   head: () => ({
@@ -332,9 +335,7 @@ function WorkerAnalytics({
         }))}
         reviews={reviews.map((r) => ({ rating: r.rating, comment: r.comment }))}
         monthly={chartData}
-        peerRates={allWorkers
-          .filter((w) => w.user_id !== session.userId)
-          .map((w) => w.hourly_rate)}
+        peerRates={allWorkers.filter((w) => w.user_id !== session.userId).map((w) => w.hourly_rate)}
       />
     </div>
   );
@@ -372,7 +373,8 @@ function CustomerDashboard({ session }: { session: SessionData }) {
     (b) => b.status === "pending" || b.status === "accepted" || b.status === "in_progress",
   ).length;
 
-  function goSearch() {
+  function goSearch(term = q) {
+    savePendingSearch({ q: searchTermFor(term) });
     void navigate({ to: "/find-workers" });
   }
 
@@ -400,7 +402,7 @@ function CustomerDashboard({ session }: { session: SessionData }) {
             className="text-foreground placeholder:text-muted-foreground w-full bg-transparent text-sm outline-none"
           />
         </div>
-        <Button className="rounded-full sm:mr-1" onClick={goSearch}>
+        <Button className="rounded-full sm:mr-1" onClick={() => goSearch()}>
           Find workers
         </Button>
       </div>
@@ -437,7 +439,7 @@ function CustomerDashboard({ session }: { session: SessionData }) {
               variant="outline"
               size="sm"
               className="rounded-full"
-              onClick={goSearch}
+              onClick={() => goSearch(c)}
             >
               {c}
             </Button>
@@ -483,11 +485,12 @@ function NearbyWorkerSection({
 }) {
   const [category, setCategory] = useState("");
   const [radius, setRadius] = useState<SearchRadiusKm>(5);
-  const { data: nearbyWorkers = [], isLoading, isError, error } = useNearbyWorkers(
-    location,
-    category,
-    radius,
-  );
+  const {
+    data: nearbyWorkers = [],
+    isLoading,
+    isError,
+    error,
+  } = useNearbyWorkers(location, category, radius);
   const nextRadius = RADIUS_OPTIONS_KM.find((option) => option > radius);
 
   return (
@@ -496,7 +499,9 @@ function NearbyWorkerSection({
         <div>
           <h2 className="text-sm font-semibold">Nearby professionals</h2>
           <p className="text-muted-foreground mt-1 text-xs">
-            {location ? `Online and available within ${radius} km` : "Choose a location to see nearby workers"}
+            {location
+              ? `Online and available within ${radius} km`
+              : "Choose a location to see nearby workers"}
           </p>
         </div>
         <Link to="/find-workers" className="text-primary text-xs font-semibold hover:underline">
@@ -547,7 +552,8 @@ function NearbyWorkerSection({
 
       {!location && isLocationReady && (
         <p className="text-muted-foreground border rounded-xl px-4 py-5 text-sm">
-          Use your current location or enter coordinates above to see available professionals nearby.
+          Use your current location or enter coordinates above to see available professionals
+          nearby.
         </p>
       )}
       {location && isLoading && (
@@ -556,14 +562,20 @@ function NearbyWorkerSection({
         </div>
       )}
       {location && isError && (
-        <p className="text-destructive border-destructive/30 rounded-xl border px-4 py-5 text-sm" role="alert">
-          Could not load nearby workers: {error instanceof Error ? error.message : "Please try again."}
+        <p
+          className="text-destructive border-destructive/30 rounded-xl border px-4 py-5 text-sm"
+          role="alert"
+        >
+          Could not load nearby workers:{" "}
+          {error instanceof Error ? error.message : "Please try again."}
         </p>
       )}
       {location && !isLoading && !isError && nearbyWorkers.length === 0 && (
         <p className="text-muted-foreground border rounded-xl px-4 py-5 text-sm">
           No online, available workers match this search within {radius} km.
-          {nextRadius ? ` Try ${nextRadius} km for more results.` : " You are already searching the widest radius."}
+          {nextRadius
+            ? ` Try ${nextRadius} km for more results.`
+            : " You are already searching the widest radius."}
         </p>
       )}
       {location && !isLoading && !isError && nearbyWorkers.length > 0 && (

@@ -34,7 +34,8 @@ export function BookWorkerDialog({
   onOpenChange: (v: boolean) => void;
 }) {
   const queryClient = useQueryClient();
-  const today = new Date().toISOString().slice(0, 10);
+  // en-CA formats as YYYY-MM-DD in the user's own time zone.
+  const today = new Date().toLocaleDateString("en-CA");
 
   const [service, setService] = useState(worker.profession);
   const [date, setDate] = useState(today);

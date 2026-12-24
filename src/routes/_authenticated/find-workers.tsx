@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Loader2, MapPin, Search } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useState, useEffect } from "react";
 
 import { WorkerCard } from "@/components/customer/worker-card";
 import { CustomerLocationControl } from "@/components/location/customer-location-control";
@@ -22,6 +22,7 @@ import { useSession } from "@/lib/session";
 import { filterWorkers, useWorkers } from "@/lib/workers";
 import { cn } from "@/lib/utils";
 
+import { readPendingSearch, savePendingSearch } from "@/lib/pending-search";
 
 export const Route = createFileRoute("/_authenticated/find-workers")({
   head: () => ({
@@ -68,15 +69,21 @@ function FindWorkersPage() {
     refreshLocation,
     setManualLocation,
   } = useCustomerLocation();
-  const [q, setQ] = useState("");
-  const [loc, setLoc] = useState("");
+  const [q, setQ] = useState(() => readPendingSearch()?.q ?? "");
+  const [loc, setLoc] = useState(() => readPendingSearch()?.loc ?? "");
+  // The carried-over search applies once.
+  useEffect(() => savePendingSearch({}), []);
   const [availableOnly, setAvailableOnly] = useState(false);
   const [sort, setSort] = useState<(typeof SORTS)[number]>("distance");
   const [category, setCategory] = useState("");
   const [radius, setRadius] = useState<SearchRadiusKm>(5);
   const directoryQuery = useWorkers(isLocationReady && !location);
-  const { data: nearbyWorkers = [], isLoading: nearbyLoading, isError: nearbyError, error: nearbyErrorValue } =
-    useNearbyWorkers(location, category, radius, Boolean(location));
+  const {
+    data: nearbyWorkers = [],
+    isLoading: nearbyLoading,
+    isError: nearbyError,
+    error: nearbyErrorValue,
+  } = useNearbyWorkers(location, category, radius, Boolean(location));
   const workers = directoryQuery.data ?? [];
   const isLoading = location ? nearbyLoading : !isLocationReady || directoryQuery.isLoading;
   const isError = location ? nearbyError : directoryQuery.isError;
@@ -84,9 +91,7 @@ function FindWorkersPage() {
   const { data: bookings = [] } = useCustomerBookings(session?.userId);
 
   const results = useMemo(() => {
-    let base = location
-      ? filterWorkers(nearbyWorkers, q, "")
-      : filterWorkers(workers, q, loc);
+    let base = location ? filterWorkers(nearbyWorkers, q, "") : filterWorkers(workers, q, loc);
     if (!location && availableOnly) base = base.filter((w) => w.is_available);
     const prices = bookings.map((b) => Number(b.price) || 0).filter((p) => p > 0);
     const ranked = rankWorkers(base, {
@@ -95,12 +100,14 @@ function FindWorkersPage() {
       history: bookings.map((b) => b.service ?? "").filter(Boolean),
       budget: prices.length ? prices.reduce((a, b) => a + b, 0) / prices.length : undefined,
     });
-    if (sort === "distance") {
+    if (sort === "distance" && location) {
       return [...ranked].sort(
-        (a, b) => (a.distance_meters ?? Number.POSITIVE_INFINITY) - (b.distance_meters ?? Number.POSITIVE_INFINITY),
+        (a, b) =>
+          (a.distance_meters ?? Number.POSITIVE_INFINITY) -
+          (b.distance_meters ?? Number.POSITIVE_INFINITY),
       );
     }
-    if (sort === "ai") return ranked;
+    if (sort === "ai" || sort === "distance") return ranked;
     return [...ranked].sort((a, b) =>
       sort === "price"
         ? a.hourly_rate - b.hourly_rate
@@ -108,18 +115,29 @@ function FindWorkersPage() {
           ? b.experience_years - a.experience_years
           : b.rating - a.rating,
     );
-  }, [workers, nearbyWorkers, location, q, loc, availableOnly, sort, bookings, session?.profile?.location]);
+  }, [
+    workers,
+    nearbyWorkers,
+    location,
+    q,
+    loc,
+    availableOnly,
+    sort,
+    bookings,
+    session?.profile?.location,
+  ]);
 
   const nextRadius = RADIUS_OPTIONS_KM.find((option) => option > radius);
-
 
   return (
     <div className="mx-auto w-full max-w-6xl">
       <SectionHeader
         title="Find workers"
-        description={location
-          ? "Nearby professionals who are online and available — compare distance, skills and ratings."
-          : "Browse professionals or select a location to find workers nearby."}
+        description={
+          location
+            ? "Nearby professionals who are online and available — compare distance, skills and ratings."
+            : "Browse professionals or select a location to find workers nearby."
+        }
       />
 
       <div className="mb-4">
@@ -214,7 +232,7 @@ function FindWorkersPage() {
             </Label>
           </>
         )}
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {SORTS.map((s) => (
             <button
               key={s}
@@ -239,7 +257,8 @@ function FindWorkersPage() {
 
       {isError ? (
         <p className="text-destructive mt-6 rounded-xl border px-4 py-5 text-sm" role="alert">
-          Could not load workers: {pageError instanceof Error ? pageError.message : "Please try again."}
+          Could not load workers:{" "}
+          {pageError instanceof Error ? pageError.message : "Please try again."}
         </p>
       ) : isLoading ? (
         <div className="flex justify-center py-20">
@@ -250,7 +269,8 @@ function FindWorkersPage() {
           {location ? (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-5">
               <p className="text-muted-foreground text-sm">
-                No online, available workers match within {radius} km. {nextRadius ? `Try ${nextRadius} km.` : "This is the widest radius."}
+                No online, available workers match within {radius} km.{" "}
+                {nextRadius ? `Try ${nextRadius} km.` : "This is the widest radius."}
               </p>
               {nextRadius && (
                 <Button size="sm" variant="outline" onClick={() => setRadius(nextRadius)}>
@@ -279,7 +299,6 @@ function FindWorkersPage() {
               tier={w.aiScore.tier}
             />
           ))}
-
         </div>
       )}
     </div>
